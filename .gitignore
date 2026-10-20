@@ -58,3 +58,6 @@ next-env.d.ts
 # Firebase servis hesabı anahtarları (ASLA GitHub'a gitmemeli)
 *adminsdk*.json
 *firebase-adminsdk*.json
+
+# geçici senkron dosyaları
+.sync*.tar.gz

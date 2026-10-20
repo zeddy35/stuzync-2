@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import {
+  AtSign,
   Bell,
   CalendarDays,
   Heart,
   Megaphone,
   MessageCircle,
+  MessagesSquare,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -30,6 +32,8 @@ const ICON = {
   announcement: Megaphone,
   event: CalendarDays,
   group_admin: ShieldCheck,
+  dm: MessagesSquare,
+  mention: AtSign,
 } as const;
 
 export default function NotificationsPage() {
@@ -54,7 +58,11 @@ export default function NotificationsPage() {
           ? n.announcement(x.groupName ?? "")
           : x.type === "event"
             ? n.event(x.groupName ?? "")
-            : n.groupAdmin(x.groupName ?? "");
+            : x.type === "dm"
+              ? n.dm(x.actorName)
+              : x.type === "mention"
+                ? n.mention(x.actorName)
+                : n.groupAdmin(x.groupName ?? "");
 
   return (
     <div className="mx-auto max-w-2xl">

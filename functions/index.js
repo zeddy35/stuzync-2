@@ -805,3 +805,134 @@ export const notifyGroupAdmin = onDocumentUpdated(
     }
   },
 );
+
+/* ------------------------------------------------------------------ */
+/* Spam sınırı                                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Kısa sürede çok fazla gönderi/yorum atan hesabı yavaşlatır:
+ * 1 dakikada 5'ten, 1 saatte 30'dan fazlası otomatik gizlenir ve moderatöre
+ * (kişi başına tek) "spam" bildirimi düşer. Normal kullanıcı bu sınıra takılmaz.
+ */
+const LIMITS = [
+  { windowMs: 60_000, max: 5 },
+  { windowMs: 3_600_000, max: 30 },
+];
+
+async function overLimit(baseQuery) {
+  for (const { windowMs, max } of LIMITS) {
+    const since = Timestamp.fromMillis(Date.now() - windowMs);
+    const n = (
+      await baseQuery.where("createdAt", ">=", since).count().get()
+    ).data().count;
+    if (n > max) return true;
+  }
+  return false;
+}
+
+async function spamReport(university, uid) {
+  await aiReport({
+    university,
+    type: "user",
+    path: `users/${uid}`,
+    authorId: uid,
+    reason: "spam",
+    note: "AI: Kısa sürede çok fazla paylaşım (hız sınırı aşıldı), fazlası otomatik gizlendi.",
+  });
+}
+
+export const throttlePost = onDocumentCreated(
+  "posts/{postId}",
+  async (event) => {
+    const d = event.data?.data();
+    if (!d?.authorId) return;
+    const q = db.collection("posts").where("authorId", "==", d.authorId);
+    if (!(await overLimit(q))) return;
+    await event.data.ref.update({ hidden: true });
+    await spamReport(d.university, d.authorId);
+  },
+);
+
+export const throttleComment = onDocumentCreated(
+  "posts/{postId}/comments/{commentId}",
+  async (event) => {
+    const d = event.data?.data();
+    if (!d?.authorId) return;
+    const q = db
+      .collectionGroup("comments")
+      .where("authorId", "==", d.authorId);
+    if (!(await overLimit(q))) return;
+    const post = await db.doc(`posts/${event.params.postId}`).get();
+    await event.data.ref.update({ hidden: true });
+    if ((post.get("commentCount") ?? 0) > 0)
+      await post.ref.update({ commentCount: FieldValue.increment(-1) });
+    await spamReport(post.get("university"), d.authorId);
+  },
+);
+
+/* Birebir mesaj bildirimi: konuşma başına tek bildirim (yeni mesajda güncellenir). */
+export const notifyDirectMessage = onDocumentCreated(
+  "conversations/{convId}/messages/{messageId}",
+  async (event) => {
+    const m = event.data?.data();
+    if (!m?.authorId) return;
+    const conv = await db.doc(`conversations/${event.params.convId}`).get();
+    const to = (conv.get("members") ?? []).find((u) => u !== m.authorId);
+    if (!to) return;
+    await notify(to, `dm__${event.params.convId}`, {
+      type: "dm",
+      actorId: m.authorId,
+      actorName: m.authorName ?? "",
+      link: `/messages/${event.params.convId}`,
+      text: snippet(m.text),
+    });
+  },
+);
+
+/* @etiketleme bildirimleri: etiketlenen kişi aynı üniversitedeyse haber verilir. */
+async function notifyMentioned(d, link, refId, university) {
+  const list = Array.isArray(d.mentions) ? d.mentions.slice(0, 10) : [];
+  for (const m of list) {
+    const uid = typeof m?.uid === "string" ? m.uid : null;
+    if (!uid || uid === d.authorId) continue;
+    const user = await db.doc(`users/${uid}`).get();
+    if (!user.exists || user.get("university") !== university) continue;
+    await notify(uid, `mention__${refId}`, {
+      type: "mention",
+      actorId: d.authorId,
+      actorName: d.authorName ?? "",
+      link,
+      text: snippet(d.text),
+    });
+  }
+}
+
+export const notifyPostMentions = onDocumentCreated(
+  "posts/{postId}",
+  async (event) => {
+    const d = event.data?.data();
+    if (!d || d.hidden || !d.mentions?.length) return;
+    await notifyMentioned(
+      d,
+      `/post/${event.params.postId}`,
+      event.params.postId,
+      d.university,
+    );
+  },
+);
+
+export const notifyCommentMentions = onDocumentCreated(
+  "posts/{postId}/comments/{commentId}",
+  async (event) => {
+    const d = event.data?.data();
+    if (!d || d.hidden || !d.mentions?.length) return;
+    const post = await db.doc(`posts/${event.params.postId}`).get();
+    await notifyMentioned(
+      d,
+      `/post/${event.params.postId}`,
+      event.params.commentId,
+      post.get("university"),
+    );
+  },
+);

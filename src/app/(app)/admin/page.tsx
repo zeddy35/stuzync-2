@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation";
 import { onSnapshot } from "firebase/firestore";
 import {
   BadgeCheck,
+  Bug,
   Gauge,
   RefreshCw,
   Search,
   ShieldCheck,
   ShieldOff,
-  UserX,
   UserCheck,
+  UserX,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-provider";
 import { useI18n } from "@/i18n/provider";
@@ -24,7 +26,10 @@ import {
   setModerator,
   setOfficial,
   setUserBanned,
+  clientErrorsQuery,
+  deleteClientError,
   type AdminStats,
+  type ClientError,
   type DayActivity,
 } from "@/lib/admin";
 import type { UserProfile } from "@/lib/types";
@@ -135,7 +140,11 @@ export default function AdminPage() {
     stats?.users && stats.consent !== null
       ? Math.round((stats.consent / stats.users) * 100)
       : null;
-  const tiles: { label: string; value: number | null | undefined; sub?: string }[] = [
+  const tiles: {
+    label: string;
+    value: number | null | undefined;
+    sub?: string;
+  }[] = [
     { label: a.stats.users, value: stats?.users },
     {
       label: a.stats.consent,
@@ -315,7 +324,95 @@ export default function AdminPage() {
           </ul>
         )}
       </section>
+
+      <ErrorsSection />
     </div>
+  );
+}
+
+/** Son tarayıcı hataları (hata takibi). */
+function ErrorsSection() {
+  const { t, locale } = useI18n();
+  const a = t.admin;
+  const [items, setItems] = useState<ClientError[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+
+  useEffect(
+    () =>
+      onSnapshot(
+        clientErrorsQuery(),
+        (s) =>
+          setItems(
+            s.docs.map((d) => ({
+              id: d.id,
+              ...(d.data() as Omit<ClientError, "id">),
+            })),
+          ),
+        () => setItems([]),
+      ),
+    [],
+  );
+
+  const fmt = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  return (
+    <section className="mt-6 rounded-2xl border border-line bg-surface">
+      <div className="border-b border-line p-4">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <Bug className="size-4 text-brand" aria-hidden />
+          {a.errors}
+        </h2>
+        <p className="mt-0.5 text-xs text-muted">{a.errorsHint}</p>
+      </div>
+      {items === null ? (
+        <p className="p-4 text-sm text-muted">{t.common.loading}</p>
+      ) : items.length === 0 ? (
+        <p className="p-4 text-sm text-muted">{a.noErrors}</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {items.map((e) => (
+            <li key={e.id} className="p-4">
+              <div className="flex items-start gap-3">
+                <button
+                  type="button"
+                  onClick={() => setOpen(open === e.id ? null : e.id)}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <p className="truncate font-mono text-sm text-danger">
+                    {e.message}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-muted">
+                    {e.path} ·{" "}
+                    {e.createdAt ? fmt.format(e.createdAt.toDate()) : ""}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  aria-label={a.deleteError}
+                  title={a.deleteError}
+                  onClick={() => void deleteClientError(e.id)}
+                  className="grid size-7 shrink-0 place-items-center rounded-lg text-muted hover:bg-line/40"
+                >
+                  <X className="size-4" aria-hidden />
+                </button>
+              </div>
+              {open === e.id && (
+                <pre className="mt-2 max-h-60 overflow-auto rounded-lg bg-background p-3 text-[11px] leading-relaxed text-muted">
+                  {e.stack || "—"}
+                  {"\n\n"}
+                  {e.ua}
+                </pre>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

@@ -2,7 +2,7 @@
 
 import { ReportButton } from "@/components/moderation/report-button";
 import { checkText } from "@/lib/moderation/word-filter";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { onSnapshot } from "firebase/firestore";
 import {
   Heart,
@@ -20,6 +20,7 @@ import { OfficialBadge } from "@/components/ui/official-badge";
 import { LogoMark } from "@/components/logo";
 import { useAuth } from "@/contexts/auth-provider";
 import Link from "next/link";
+import { MentionText, useMentions } from "@/lib/mentions";
 import { useUserMeta } from "@/lib/user-photos";
 import { setPinned } from "@/lib/admin";
 import { useI18n } from "@/i18n/provider";
@@ -66,6 +67,8 @@ export function PostCard({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
+  const commentRef = useRef<HTMLInputElement>(null);
+  const mention = useMentions(profile, text, setText, commentRef);
   const [busy, setBusy] = useState(false);
   // Çift tıklamada eski "beğenilmemiş" durumuyla ikinci istek gitmesin.
   const [liking, setLiking] = useState(false);
@@ -93,8 +96,9 @@ export function PostCard({
     if (!checkText(text).ok) return onError(t.moderation.blocked);
     setBusy(true);
     await run(async () => {
-      await addComment(profile, post.id, text);
+      await addComment(profile, post.id, text, mention.finalMentions(text));
       setText("");
+      mention.reset();
     });
     setBusy(false);
   }
@@ -271,7 +275,7 @@ export function PostCard({
       ) : (
         post.text && (
           <p className="mt-3 whitespace-pre-wrap break-words text-[15px] leading-relaxed">
-            {post.text}
+            <MentionText text={post.text} mentions={post.mentions} />
           </p>
         )
       )}
@@ -363,7 +367,7 @@ export function PostCard({
                       />
                     </div>
                     <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">
-                      {c.text}
+                      <MentionText text={c.text} mentions={c.mentions} />
                     </p>
                   </div>
                 </div>
@@ -375,14 +379,20 @@ export function PostCard({
             <label htmlFor={`c-${post.id}`} className="sr-only">
               {f.commentPlaceholder}
             </label>
-            <input
-              id={`c-${post.id}`}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              maxLength={COMMENT_MAX}
-              placeholder={f.commentPlaceholder}
-              className="h-10 flex-1 rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-            />
+            <div className="relative flex-1">
+              <input
+                id={`c-${post.id}`}
+                ref={commentRef}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                {...mention.bind}
+                onKeyDown={(e) => void mention.handleKey(e)}
+                maxLength={COMMENT_MAX}
+                placeholder={f.commentPlaceholder}
+                className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+              />
+              {mention.menu}
+            </div>
             <button
               type="submit"
               disabled={busy || !text.trim()}

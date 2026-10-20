@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { doc, onSnapshot } from "firebase/firestore";
-import { Pencil } from "lucide-react";
+import { MessagesSquare, Pencil } from "lucide-react";
 import { useAuth } from "@/contexts/auth-provider";
 import { useI18n } from "@/i18n/provider";
 import { firestore } from "@/lib/firebase/client";
+import { openConversation } from "@/lib/dm";
+import { authErrorMessage } from "@/lib/auth-errors";
 import { universityName } from "@/lib/edu";
 import { userPostsQuery } from "@/lib/experiences";
 import { toPost } from "@/lib/posts";
@@ -27,6 +29,8 @@ export default function ProfilePage() {
   const [user, setUser] = useState<UserProfile | null | undefined>(undefined);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  const router = useRouter();
 
   useEffect(
     () =>
@@ -89,9 +93,30 @@ export default function ProfilePage() {
                 {p.edit}
               </Link>
             ) : (
-              <ReportButton
-                target={{ type: "user", path: `users/${uid}`, authorId: uid }}
-              />
+              <div className="mb-1 flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={opening || me.banned}
+                  onClick={async () => {
+                    setOpening(true);
+                    try {
+                      router.push(
+                        `/messages/${await openConversation(me, uid)}`,
+                      );
+                    } catch (err) {
+                      setError(authErrorMessage(err, t));
+                      setOpening(false);
+                    }
+                  }}
+                  className="flex items-center gap-1.5 rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-brand-foreground hover:bg-brand-dark disabled:opacity-50"
+                >
+                  <MessagesSquare className="size-4" aria-hidden />
+                  {t.dm.message}
+                </button>
+                <ReportButton
+                  target={{ type: "user", path: `users/${uid}`, authorId: uid }}
+                />
+              </div>
             )}
           </div>
           <h1 className="mt-3 flex flex-wrap items-center gap-2 text-2xl font-bold">

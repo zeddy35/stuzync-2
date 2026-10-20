@@ -17,6 +17,7 @@ import {
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { firestore } from "@/lib/firebase/client";
+import type { Mention } from "@/lib/mentions";
 import { logResearchEvent } from "@/lib/research";
 import type { Comment, Post, PostAttachment, UserProfile } from "@/lib/types";
 
@@ -83,6 +84,7 @@ export async function createPost(
   attachments: PostAttachment[] = [],
   postId: string = newPostId(),
   asOfficial = false,
+  mentions: Mention[] = [],
 ) {
   await setDoc(doc(firestore(), "posts", postId), {
     authorId: profile.uid,
@@ -94,6 +96,7 @@ export async function createPost(
     hidden: false,
     ...(attachments.length ? { attachments } : {}),
     ...(asOfficial ? { asOfficial: true } : {}),
+    ...(mentions.length ? { mentions: mentions.slice(0, 10) } : {}),
     createdAt: serverTimestamp(),
   });
   void logResearchEvent(profile.uid, profile.researchConsent, "post_created");
@@ -137,6 +140,7 @@ export async function addComment(
   profile: UserProfile,
   postId: string,
   text: string,
+  mentions: Mention[] = [],
 ) {
   const batch = writeBatch(firestore());
   const ref = doc(collection(firestore(), "posts", postId, "comments"));
@@ -145,6 +149,7 @@ export async function addComment(
     authorName: profile.displayName,
     text: text.trim().slice(0, COMMENT_MAX),
     hidden: false,
+    ...(mentions.length ? { mentions: mentions.slice(0, 10) } : {}),
     createdAt: serverTimestamp(),
   });
   batch.update(doc(firestore(), "posts", postId), {

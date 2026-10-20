@@ -106,6 +106,8 @@ export interface Post {
   hidden: boolean;
   /** Ana sayfanın en üstüne sabitlenmiş (sadece Firebase Console'dan) */
   pinned?: boolean;
+  /** @etiketlenen kişiler (en fazla 10) */
+  mentions?: { uid: string; name: string }[];
   /** Yönetici, resmi StuZync hesabı adına paylaştıysa true */
   asOfficial?: boolean;
   /** Görsel (en fazla 4) ve dosya (en fazla 1) ekleri */
@@ -122,6 +124,7 @@ export interface Comment {
   authorName: string;
   text: string;
   hidden: boolean;
+  mentions?: { uid: string; name: string }[];
   createdAt: Timestamp;
 }
 

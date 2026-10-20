@@ -194,3 +194,24 @@ export async function setUserBanned(uid: string, banned: boolean) {
 export async function setPinned(postId: string, pinned: boolean) {
   await updateDoc(doc(firestore(), "posts", postId), { pinned });
 }
+
+export interface ClientError {
+  id: string;
+  uid: string;
+  message: string;
+  stack: string;
+  path: string;
+  ua: string;
+  createdAt?: Timestamp;
+}
+
+export const clientErrorsQuery = () =>
+  query(
+    collection(firestore(), "clientErrors"),
+    orderBy("createdAt", "desc"),
+    limit(20),
+  );
+
+export async function deleteClientError(id: string) {
+  await deleteDoc(doc(firestore(), "clientErrors", id));
+}

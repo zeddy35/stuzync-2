@@ -20,6 +20,7 @@ import {
 import { useI18n } from "@/i18n/provider";
 import { useAuth } from "@/contexts/auth-provider";
 import { LogoMark } from "@/components/logo";
+import { useMentions } from "@/lib/mentions";
 import { storage } from "@/lib/firebase/client";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { checkAll } from "@/lib/moderation/word-filter";
@@ -102,6 +103,7 @@ export const Composer = forwardRef<ComposerHandle, { profile: UserProfile }>(
     const [busy, setBusy] = useState(false);
     const { isAdmin } = useAuth();
     const [official, setOfficial] = useState(false);
+    const mention = useMentions(profile, text, setText, area);
     const [error, setError] = useState<string | null>(null);
 
     useImperativeHandle(handle, () => ({ focus: () => area.current?.focus() }));
@@ -162,8 +164,16 @@ export const Composer = forwardRef<ComposerHandle, { profile: UserProfile }>(
           images,
           file,
         );
-        await createPost(profile, text, uploaded, postId, isAdmin && official);
+        await createPost(
+          profile,
+          text,
+          uploaded,
+          postId,
+          isAdmin && official,
+          mention.finalMentions(text),
+        );
         setText("");
+        mention.reset();
         setImages([]);
         setFile(null);
         setEmojiOpen(false);
@@ -202,16 +212,21 @@ export const Composer = forwardRef<ComposerHandle, { profile: UserProfile }>(
           <label htmlFor="composer" className="sr-only">
             {f.placeholder}
           </label>
-          <textarea
-            id="composer"
-            ref={area}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            maxLength={POST_MAX}
-            rows={images.length || file ? 2 : 3}
-            placeholder={f.placeholder}
-            className="min-h-14 flex-1 resize-none bg-transparent text-[15px] outline-none placeholder:text-muted"
-          />
+          <div className="relative flex-1">
+            <textarea
+              id="composer"
+              ref={area}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              {...mention.bind}
+              onKeyDown={(e) => void mention.handleKey(e)}
+              maxLength={POST_MAX}
+              rows={images.length || file ? 2 : 3}
+              placeholder={f.placeholder}
+              className="min-h-14 w-full resize-none bg-transparent text-[15px] outline-none placeholder:text-muted"
+            />
+            {mention.menu}
+          </div>
         </div>
 
         {/* Görsel önizlemeleri */}

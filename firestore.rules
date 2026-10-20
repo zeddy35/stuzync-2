@@ -533,7 +533,9 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.keys().hasOnly(
              ['authorId', 'authorName', 'university', 'text', 'likedBy', 'commentCount', 'hidden',
-              'attachments', 'asOfficial', 'createdAt']);
+              'attachments', 'asOfficial', 'mentions', 'createdAt'])
+        && (!('mentions' in request.resource.data)
+            || (request.resource.data.mentions is list && request.resource.data.mentions.size() <= 10));
 
       // Beğeni: sadece kendini ekle/çıkar. Yorum sayacı: sadece 1 artır/azalt.
       // Moderatör: sadece "hidden" alanını değiştirebilir.
@@ -618,7 +620,9 @@ service cloud.firestore {
           && request.resource.data.hidden == false
           && request.resource.data.createdAt == request.time
           && request.resource.data.keys().hasOnly(
-               ['authorId', 'authorName', 'text', 'hidden', 'createdAt']);
+               ['authorId', 'authorName', 'text', 'hidden', 'mentions', 'createdAt'])
+          && (!('mentions' in request.resource.data)
+              || (request.resource.data.mentions is list && request.resource.data.mentions.size() <= 10));
 
         allow update: if isModerator()
           && post().university == me().university
@@ -671,6 +675,85 @@ service cloud.firestore {
     // TÜBİTAK pilot çalışması için anonim kullanım olayları.
     // Sadece onay veren kullanıcılar yazabilir. Sadece proje yürütücüsü (yönetici) okuyabilir:
     // yönetici panelindeki kullanım grafiği için. İçerik tutulmaz, sadece tür ve zaman.
+    // ---------- conversations/{convId} ----------
+    // Birebir mesajlaşma (DM). Kimlik iki uid'in alfabetik birleşimi: "a_b".
+    // Sadece iki taraf okur ve yazar; moderatör ve yönetici dahil kimse okuyamaz (gizlilik).
+    match /conversations/{convId} {
+      function other(members) {
+        return members.removeAll([request.auth.uid])[0];
+      }
+
+      allow read: if verifiedStudent() && request.auth.uid in resource.data.members;
+
+      allow create: if activeStudent()
+        && request.resource.data.members is list
+        && request.resource.data.members.size() == 2
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.members[0] < request.resource.data.members[1]
+        && convId == request.resource.data.members[0] + '_' + request.resource.data.members[1]
+        && exists(/databases/$(database)/documents/users/$(other(request.resource.data.members)))
+        && get(/databases/$(database)/documents/users/$(other(request.resource.data.members))).data.university
+             == me().university
+        && request.resource.data.university == me().university
+        && request.resource.data.readAt == {}
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.lastAt == request.time
+        && request.resource.data.keys().hasOnly(['members', 'university', 'readAt', 'createdAt', 'lastAt']);
+
+      // Üye: son mesaj özetini (kendi gönderdiği) ya da kendi okundu zamanını günceller.
+      allow update: if verifiedStudent()
+        && request.auth.uid in resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['lastAt', 'lastText', 'lastSender', 'readAt'])
+        && request.resource.data.readAt.diff(resource.data.readAt).affectedKeys()
+             .hasOnly([request.auth.uid])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastText', 'lastSender', 'lastAt'])
+            || (activeStudent()
+                && request.resource.data.lastSender == request.auth.uid
+                && request.resource.data.lastAt == request.time
+                && request.resource.data.lastText is string
+                && request.resource.data.lastText.size() <= 200
+                && clean(request.resource.data.lastText)));
+
+      allow delete: if false;
+
+      function conv() {
+        return get(/databases/$(database)/documents/conversations/$(convId)).data;
+      }
+
+      match /messages/{messageId} {
+        allow read: if verifiedStudent() && request.auth.uid in conv().members;
+        allow create: if activeStudent()
+          && request.auth.uid in conv().members
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName == me().displayName
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 4000
+          && clean(request.resource.data.text)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'text', 'createdAt']);
+        allow update: if false;
+        allow delete: if verifiedStudent() && resource.data.authorId == request.auth.uid;
+      }
+    }
+
+    // ---------- clientErrors/{id} ----------
+    // Hata takibi: tarayıcıda yakalanan hatalar. Kişisel içerik tutulmaz (mesaj, iz, sayfa yolu).
+    // Giriş yapmış herkes yazar, sadece yönetici okur ve siler.
+    match /clientErrors/{errorId} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.message is string && request.resource.data.message.size() <= 500
+        && request.resource.data.stack is string && request.resource.data.stack.size() <= 3000
+        && request.resource.data.path is string && request.resource.data.path.size() <= 300
+        && request.resource.data.ua is string && request.resource.data.ua.size() <= 300
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['uid', 'message', 'stack', 'path', 'ua', 'createdAt']);
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+
     match /events/{eventId} {
       allow read: if isAdmin();
       allow update, delete: if false;

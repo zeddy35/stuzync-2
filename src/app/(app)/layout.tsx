@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Megaphone,
+  MessagesSquare,
   Search,
   Settings,
   ShieldCheck,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-provider";
 import { useNotifications } from "@/lib/notifications";
+import { isUnread, useConversations } from "@/lib/dm";
 import { useI18n } from "@/i18n/provider";
 import { logResearchEvent } from "@/lib/research";
 import { cn } from "@/lib/cn";
@@ -39,6 +41,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { unread } = useNotifications(
     user?.emailVerified ? user.uid : undefined,
   );
+  const conversations = useConversations(profile?.uid);
+  const unreadDm = profile
+    ? (conversations ?? []).filter((c) => isUnread(c, profile.uid)).length
+    : 0;
 
   useEffect(() => {
     if (loading) return;
@@ -112,6 +118,24 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               )}
             >
               <Search className="size-4" aria-hidden />
+            </Link>
+            <Link
+              href="/messages"
+              aria-label={`${t.nav.messages}${unreadDm ? ` (${unreadDm})` : ""}`}
+              title={t.nav.messages}
+              className={cn(
+                "relative grid size-9 place-items-center rounded-lg transition-colors",
+                isActive("/messages")
+                  ? "bg-brand-soft text-brand"
+                  : "text-muted hover:bg-line/40 hover:text-foreground",
+              )}
+            >
+              <MessagesSquare className="size-4" aria-hidden />
+              {unreadDm > 0 && (
+                <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold leading-4 text-white">
+                  {unreadDm > 9 ? "9+" : unreadDm}
+                </span>
+              )}
             </Link>
             <Link
               href="/notifications"

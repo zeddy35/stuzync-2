@@ -10,6 +10,8 @@
 | `groups/{groupId}/events/{id}` | Kampüs etkinliği (ad, tarih, yer, katılımcılar) | Sadece grup üyeleri | Sahip oluşturur; üyeler sadece kendini katılımcı ekler/çıkarır |
 | `groups/{groupId}/channels/{id}` | Topluluk içindeki alt grup (kanal): ad, açıklama, fotoğraf, "sadece yöneticiler yazar" ayarı. Mesajları `channels/{id}/messages` altında | Grup üyeleri | Kurucu ve grup yöneticileri |
 | `users/{uid}/notifications/{id}` | Bildirim (beğeni, yorum, duyuru, etkinlik, yöneticilik). İçerik değil, kısa özet | Sadece kendisi | **Sadece Cloud Functions**; kişi okundu yapar ya da siler |
+| `conversations/{a_b}` | Birebir mesajlaşma (DM): üyeler, son mesaj özeti, okundu zamanları. Mesajlar `messages` alt koleksiyonunda | **Sadece iki taraf** (moderatör ve yönetici dahil kimse okuyamaz) | Sadece iki taraf |
+| `clientErrors/{id}` | Hata takibi: tarayıcı hata mesajı, iz, sayfa yolu (içerik yok) | Sadece yönetici | Giriş yapmış herkes (kendi adına) |
 | `posts/{id}` | Kampüs akışı gönderisi (metin, beğenenler, yorum sayısı) | Aynı üniversitedeki doğrulanmış öğrenciler | Herkes kendi adına; beğenide sadece kendini ekler/çıkarır |
 | `posts/{id}/comments/{id}` | Gönderi yorumları | Aynı üniversitedeki doğrulanmış öğrenciler | Herkes kendi adına, sadece kendi yorumunu siler |
 | `reports/{reporterId__hedef}` | Kullanıcı ya da yapay zeka bildirimi (hedef yolu, sebep, not, durum, kaynak `user`/`ai`) | Sadece aynı üniversitenin moderatörleri | Öğrenci kendi adına bir kez oluşturur; moderatör kapatır. Yapay zeka kayıtları `ai__hedef` kimliğiyle Cloud Functions yazar |
@@ -69,3 +71,8 @@ Denetim katmanları:
 | Üye (`memberIds`) | Kendisi katılır | Mesaj yazma (sadece-yönetici kanalları hariç), dosya paylaşma, etkinliğe katılım |
 
 Topluluk ve kanal fotoğrafları `group-photos/` altında; profil fotoğrafı gibi yapay zeka onayından sonra yayına girer.
+
+## Spam sınırı ve etiketleme
+
+- **Spam sınırı:** 1 dakikada 5'ten, 1 saatte 30'dan fazla gönderi/yorum atan hesabın fazla içerikleri Cloud Functions tarafından otomatik gizlenir ve moderatöre "spam" bildirimi düşer (`throttlePost`, `throttleComment`).
+- **@etiketleme:** Gönderi ve yorumlarda `mentions: [{uid, name}]` (en fazla 10). Etiketlenen kişiye bildirim gider (sadece aynı üniversitedeyse).

@@ -20,6 +20,7 @@ import type { UserProfile } from "@/lib/types";
 import { isEduTrEmail, universityKeyFromEmail } from "@/lib/edu";
 import { isModerator as checkModerator } from "@/lib/moderation/reports";
 import { isAdmin as checkAdmin } from "@/lib/admin";
+import { installErrorReporter } from "@/lib/error-log";
 
 interface AuthState {
   /** Firebase oturumu; giriş yoksa null */
@@ -83,6 +84,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const fresh = await getDoc(ref);
     setProfile(fresh.exists() ? (fresh.data() as UserProfile) : null);
   }, []);
+
+  // Hata takibi: yakalanmamış hatalar yönetici paneline düşer
+  useEffect(() => installErrorReporter(), []);
 
   useEffect(() => {
     if (!configured) return;

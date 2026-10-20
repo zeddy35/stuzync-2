@@ -1011,3 +1011,84 @@ describe("bildirimler", () => {
     );
   });
 });
+
+describe("birebir mesajlar (DM)", () => {
+  const conv = (a, b, uni = "adu") => ({
+    members: [a, b].sort(),
+    university: uni,
+    readAt: {},
+    createdAt: serverTimestamp(),
+    lastAt: serverTimestamp(),
+  });
+
+  it("aynı üniversitedeki biriyle konuşma açılır, başka üniversiteyle açılamaz", async () => {
+    await assertSucceeds(
+      setDoc(doc(db(ali), "conversations/ali_ayse"), conv("ali", "ayse")),
+    );
+    await assertFails(
+      setDoc(doc(db(ali), "conversations/ali_ege"), conv("ali", "ege")),
+    );
+  });
+
+  it("üçüncü kişi konuşmayı ve mesajları okuyamaz", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "conversations/ali_ayse"), {
+        members: ["ali", "ayse"],
+        university: "adu",
+        readAt: {},
+        createdAt: new Date(),
+        lastAt: new Date(),
+      });
+      await setDoc(doc(ctx.firestore(), "conversations/ali_ayse/messages/m1"), {
+        authorId: "ali",
+        authorName: "ali",
+        text: "selam",
+        createdAt: new Date(),
+      });
+    });
+    await assertSucceeds(
+      getDoc(doc(db(ayse), "conversations/ali_ayse/messages/m1")),
+    );
+    await assertFails(
+      getDoc(doc(db(ege), "conversations/ali_ayse/messages/m1")),
+    );
+  });
+
+  it("karşı tarafın okundu bilgisini değiştiremez", async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "conversations/ali_ayse"), {
+        members: ["ali", "ayse"],
+        university: "adu",
+        readAt: {},
+        createdAt: new Date(),
+        lastAt: new Date(),
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(db(ali), "conversations/ali_ayse"), {
+        "readAt.ali": serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(db(ali), "conversations/ali_ayse"), {
+        "readAt.ayse": serverTimestamp(),
+      }),
+    );
+  });
+});
+
+describe("hata kayıtları", () => {
+  const err = (uid) => ({
+    uid,
+    message: "TypeError",
+    stack: "",
+    path: "/feed",
+    ua: "test",
+    createdAt: serverTimestamp(),
+  });
+  it("öğrenci hata yazar ama okuyamaz", async () => {
+    await assertSucceeds(setDoc(doc(db(ayse), "clientErrors/e1"), err("ayse")));
+    await assertFails(getDoc(doc(db(ayse), "clientErrors/e1")));
+    await assertFails(setDoc(doc(db(ayse), "clientErrors/e2"), err("ali")));
+  });
+});

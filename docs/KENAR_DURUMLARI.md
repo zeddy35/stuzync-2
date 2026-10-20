@@ -42,7 +42,7 @@ Sonuç raporundaki "test, güvenlik analizi ve iyileştirmeler" adımı için ö
 
 ## Bilinen sınırlar (pilot için kabul edilebilir)
 
-- **Hız sınırı (spam):** Firestore kuralları kullanıcı başına hız sınırını doğal olarak desteklemez. Pilot kapalı ve doğrulanmış bir kullanıcı grubuyla yapıldığı için risk düşük. Ölçeklenirken Cloud Functions ile sınır eklenmeli.
+- **Hız sınırı (spam):** Cloud Functions ile uygulanır (dakikada 5, saatte 30 gönderi/yorum). Sınır yazma anında değil birkaç saniye sonra devreye girer; aşan içerik gizlenir. Grup ve özel mesajlarda sınır yok (gizlilik gereği içerikleri taranmaz).
 - **Kelime filtresi atlatma:** Liste tabanlı filtre yaratıcı yazımları (ör. harf arasına emoji) kaçırabilir. Bunlar için 3. katman yapay zeka ve kullanıcı bildirimi var.
 - **Yapay zeka yanılgısı:** Gemini nadiren masum içeriği gizleyebilir. Moderatör panelde "Yoksay" der; gizlenen gönderi için yazar içeriği görmeye devam eder. Yapay zeka hata verirse içerik açık kalır (kelime filtresi zaten çalışmıştır).
 - **Görsel bekleme süresi:** Görseller taranana kadar (genelde birkaç saniye) sadece yükleyene görünür. Vision hata verirse görsel açılır ve moderatöre "elle kontrol" bildirimi düşer.
