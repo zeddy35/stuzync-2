@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+/*
+ * StuZync marka kimliği: "Ege Turkuazı"
+ * Ayrıntılar ve kullanım kuralları: docs/MARKA.md
+ */
+
+/* Açık tema ana hedef: cihaz karanlık modda olsa da açık tema kullanılır. */
+:root {
+  color-scheme: light;
+  --background: #f7f7f2; /* sıcak kırık beyaz */
+  --surface: #ffffff;
+  --foreground: #12201e;
+  --muted: #5b6b68;
+  --line: #e4e4dc;
+
+  --brand: #0f766e; /* derin turkuaz */
+  --brand-dark: #115e59;
+  --brand-soft: #e6f2f0;
+  --brand-foreground: #ffffff;
+
+  --accent: #f59e0b; /* Ege güneşi: sadece vurgu, metin rengi olarak değil */
+  --accent-soft: #fef3c7;
+
+  --danger: #dc2626;
+  --success: #15803d;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+
+  --font-sans:
+    "Inter Variable", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-display:
+    "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}

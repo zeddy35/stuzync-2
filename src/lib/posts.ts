@@ -1,0 +1,171 @@
+import {
+  arrayRemove,
+  arrayUnion,
+  collection,
+  doc,
+  increment,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  deleteDoc,
+  type DocumentData,
+  type QueryDocumentSnapshot,
+} from "firebase/firestore";
+import { firestore } from "@/lib/firebase/client";
+import { logResearchEvent } from "@/lib/research";
+import type { Comment, Post, PostAttachment, UserProfile } from "@/lib/types";
+
+export const POST_MAX = 2000;
+export const COMMENT_MAX = 1000;
+
+export function toPost(snap: QueryDocumentSnapshot<DocumentData>): Post {
+  return { id: snap.id, ...(snap.data() as Omit<Post, "id">) };
+}
+
+export function toComment(snap: QueryDocumentSnapshot<DocumentData>): Comment {
+  return { id: snap.id, ...(snap.data() as Omit<Comment, "id">) };
+}
+
+/** Üniversitedeki en yeni gönderiler. Kural gereği üniversite filtresi zorunlu. */
+export function feedQuery(profile: UserProfile, max = 50) {
+  return query(
+    collection(firestore(), "posts"),
+    where("university", "==", profile.university),
+    // Kural gereği: gizlenmiş gönderiler listede yer alamaz.
+    where("hidden", "==", false),
+    orderBy("createdAt", "desc"),
+    limit(max),
+  );
+}
+
+/** Sabitlenmiş gönderiler (hoş geldin postu vb.). pinned alanı sadece konsoldan verilir. */
+export function pinnedQuery(profile: UserProfile) {
+  return query(
+    collection(firestore(), "posts"),
+    where("university", "==", profile.university),
+    where("hidden", "==", false),
+    where("pinned", "==", true),
+    limit(3),
+  );
+}
+
+/** Kullanıcının kendi gönderisi var mı? (başlangıç kartı için) */
+export function myFirstPostQuery(profile: UserProfile) {
+  return query(
+    collection(firestore(), "posts"),
+    where("university", "==", profile.university),
+    where("authorId", "==", profile.uid),
+    limit(1),
+  );
+}
+
+export function commentsQuery(postId: string) {
+  return query(
+    collection(firestore(), "posts", postId, "comments"),
+    where("hidden", "==", false),
+    orderBy("createdAt", "asc"),
+  );
+}
+
+/** Gönderi kimliğini önceden üretir (ekler bu kimliğin klasörüne yüklenir). */
+export const newPostId = () => doc(collection(firestore(), "posts")).id;
+
+export const OFFICIAL_NAME = "StuZync";
+
+export async function createPost(
+  profile: UserProfile,
+  text: string,
+  attachments: PostAttachment[] = [],
+  postId: string = newPostId(),
+  asOfficial = false,
+) {
+  await setDoc(doc(firestore(), "posts", postId), {
+    authorId: profile.uid,
+    authorName: asOfficial ? OFFICIAL_NAME : profile.displayName,
+    university: profile.university,
+    text: text.trim().slice(0, POST_MAX),
+    likedBy: [],
+    commentCount: 0,
+    hidden: false,
+    ...(attachments.length ? { attachments } : {}),
+    ...(asOfficial ? { asOfficial: true } : {}),
+    createdAt: serverTimestamp(),
+  });
+  void logResearchEvent(profile.uid, profile.researchConsent, "post_created");
+}
+
+/** Yönetici: kendi gönderisini resmi StuZync hesabına taşır / geri alır. */
+export async function setPostOfficial(
+  profile: UserProfile,
+  postId: string,
+  on: boolean,
+) {
+  await updateDoc(doc(firestore(), "posts", postId), {
+    asOfficial: on,
+    authorName: on ? OFFICIAL_NAME : profile.displayName,
+  });
+}
+
+export async function toggleLike(profile: UserProfile, post: Post) {
+  const liked = post.likedBy.includes(profile.uid);
+  await updateDoc(doc(firestore(), "posts", post.id), {
+    likedBy: liked ? arrayRemove(profile.uid) : arrayUnion(profile.uid),
+  });
+  if (!liked)
+    void logResearchEvent(profile.uid, profile.researchConsent, "post_liked");
+}
+
+/** Kendi gönderisinin metnini düzenler. Yapay zeka denetimi yeni metni tekrar tarar. */
+export async function editPost(postId: string, text: string) {
+  await updateDoc(doc(firestore(), "posts", postId), {
+    text: text.trim().slice(0, POST_MAX),
+    editedAt: serverTimestamp(),
+  });
+}
+
+export async function deletePost(postId: string) {
+  await deleteDoc(doc(firestore(), "posts", postId));
+}
+
+/** Yorumu ve gönderideki yorum sayacını tek atomik işlemde yazar. */
+export async function addComment(
+  profile: UserProfile,
+  postId: string,
+  text: string,
+) {
+  const batch = writeBatch(firestore());
+  const ref = doc(collection(firestore(), "posts", postId, "comments"));
+  batch.set(ref, {
+    authorId: profile.uid,
+    authorName: profile.displayName,
+    text: text.trim().slice(0, COMMENT_MAX),
+    hidden: false,
+    createdAt: serverTimestamp(),
+  });
+  batch.update(doc(firestore(), "posts", postId), {
+    commentCount: increment(1),
+  });
+  await batch.commit();
+  void logResearchEvent(
+    profile.uid,
+    profile.researchConsent,
+    "comment_created",
+  );
+}
+
+export async function deleteComment(post: Post, commentId: string) {
+  const batch = writeBatch(firestore());
+  batch.delete(doc(firestore(), "posts", post.id, "comments", commentId));
+  // Sayaç bir şekilde 0'a düştüyse negatife inmesin (kurallar da >= 0 ister).
+  if (post.commentCount > 0) {
+    batch.update(doc(firestore(), "posts", post.id), {
+      commentCount: increment(-1),
+    });
+  }
+  await batch.commit();
+}

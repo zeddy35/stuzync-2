@@ -1,0 +1,153 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { onAuthStateChanged, signOut, type User } from "firebase/auth";
+import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import {
+  firebaseAuth,
+  firestore,
+  isFirebaseConfigured,
+} from "@/lib/firebase/client";
+import type { UserProfile } from "@/lib/types";
+import { isEduTrEmail, universityKeyFromEmail } from "@/lib/edu";
+import { isModerator as checkModerator } from "@/lib/moderation/reports";
+import { isAdmin as checkAdmin } from "@/lib/admin";
+
+interface AuthState {
+  /** Firebase oturumu; giriş yoksa null */
+  user: User | null;
+  /** Firestore'daki users/{uid} belgesi */
+  profile: UserProfile | null;
+  /** İlk oturum kontrolü bitene kadar true */
+  loading: boolean;
+  /** Firebase .env.local ile yapılandırılmamışsa false */
+  configured: boolean;
+  /** moderators/{uid} kaydı varsa true (panel görünürlüğü; asıl yetki kurallarda) */
+  isModerator: boolean;
+  /** Platform yöneticisi (admins/{uid}, sadece Firebase Console'dan) */
+  isAdmin: boolean;
+  refreshProfile: () => Promise<void>;
+  logout: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const configured = isFirebaseConfigured();
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(configured);
+  const [isModerator, setIsModerator] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const loadProfile = useCallback(async (u: User | null) => {
+    if (!u) {
+      setProfile(null);
+      return;
+    }
+    const ref = doc(firestore(), "users", u.uid);
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      setProfile(snap.data() as UserProfile);
+      return;
+    }
+    // Kendini onarma: kayıt sırasında profil yazılamadıysa (ağ kopması vb.)
+    // hesap profilsiz kalmasın; varsayılanlarla (onay kapalı) yeniden oluştur.
+    // Sadece e-postası doğrulanmış kullanıcılar için: kayıt anında (doğrulanmamışken)
+    // kayıt sayfasının kendi profil yazımıyla yarışmasın diye.
+    const email = u.email?.toLowerCase() ?? "";
+    const university = universityKeyFromEmail(email);
+    if (!u.emailVerified || !isEduTrEmail(email) || !university) {
+      setProfile(null);
+      return;
+    }
+    const fallbackName = (u.displayName?.trim() || email.split("@")[0])
+      .slice(0, 80)
+      .padEnd(2, ".");
+    await setDoc(ref, {
+      uid: u.uid,
+      displayName: fallbackName,
+      email,
+      university,
+      researchConsent: false,
+      createdAt: serverTimestamp(),
+    });
+    const fresh = await getDoc(ref);
+    setProfile(fresh.exists() ? (fresh.data() as UserProfile) : null);
+  }, []);
+
+  useEffect(() => {
+    if (!configured) return;
+    return onAuthStateChanged(firebaseAuth(), async (u) => {
+      setUser(u);
+      try {
+        await loadProfile(u);
+        const verified = !!u?.emailVerified;
+        const [mod, adm] = verified
+          ? await Promise.all([checkModerator(u.uid), checkAdmin(u.uid)])
+          : [false, false];
+        setIsModerator(mod);
+        setIsAdmin(adm);
+      } catch (err) {
+        console.warn("Profil yüklenemedi:", err);
+        setProfile(null);
+      } finally {
+        setLoading(false);
+      }
+    });
+  }, [configured, loadProfile]);
+
+  const refreshProfile = useCallback(async () => {
+    const u = firebaseAuth().currentUser;
+    if (u) {
+      await u.reload();
+      // E-posta doğrulandıktan sonra güvenlik kurallarının yeni durumu görmesi için token yenilenir.
+      await u.getIdToken(true);
+    }
+    setUser(firebaseAuth().currentUser);
+    await loadProfile(firebaseAuth().currentUser);
+  }, [loadProfile]);
+
+  const logout = useCallback(async () => {
+    await signOut(firebaseAuth());
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      user,
+      profile,
+      loading,
+      configured,
+      isModerator,
+      isAdmin,
+      refreshProfile,
+      logout,
+    }),
+    [
+      user,
+      profile,
+      loading,
+      configured,
+      isModerator,
+      isAdmin,
+      refreshProfile,
+      logout,
+    ],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthState {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth, AuthProvider içinde kullanılmalı.");
+  return ctx;
+}

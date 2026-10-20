@@ -1,0 +1,674 @@
+rules_version = '2';
+
+// StuZync v2 Firestore güvenlik kuralları
+// Temel ilke: Yalnızca .edu.tr e-postasını DOĞRULAMIŞ öğrenciler veri okuyup yazabilir.
+// İstemci tarafındaki kontroller sadece kullanıcı deneyimi içindir; asıl güvenlik buradadır.
+//
+// Denetim (moderasyon) katmanları:
+//  1) clean(): küfür/hakaret filtresi, tüm kullanıcı metinlerinde sunucu tarafında
+//  2) Moderatörler (moderators/{uid}): kendi üniversitelerinde içerik gizler/siler, kullanıcı kısıtlar
+//  3) Cloud Functions (functions/): yapay zeka ile görsel ve metin denetimi (Admin SDK, kuralları atlar)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Yardımcı fonksiyonlar ----------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function hasEduEmail() {
+      return signedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower().matches('^[^@]+@([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+edu[.]tr$');
+    }
+
+    function verifiedStudent() {
+      return hasEduEmail() && request.auth.token.email_verified == true;
+    }
+
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    /** Moderatörlerce kısıtlanmamış, doğrulanmış öğrenci: içerik üretebilir. */
+    function activeStudent() {
+      return verifiedStudent() && me().get('banned', false) != true;
+    }
+
+    /** Kendi üniversitesinin moderatörü mü? (moderators/{uid} sadece konsoldan eklenir) */
+    function isModerator() {
+      return verifiedStudent()
+        && exists(/databases/$(database)/documents/moderators/$(request.auth.uid))
+        && get(/databases/$(database)/documents/moderators/$(request.auth.uid)).data.university
+             == me().university;
+    }
+
+    /**
+     * Platform yöneticisi mi? (admins/{uid} SADECE Firebase Console'dan eklenir.)
+     * Yönetici: istatistikleri görür, moderatör atar, resmi rozet verir, gönderi sabitler.
+     * Özel grup mesajlarını ve dosyalarını yönetici de OKUYAMAZ.
+     */
+    function isAdmin() {
+      return verifiedStudent()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isMember(group) {
+      return request.auth.uid in group.memberIds;
+    }
+
+    /**
+     * Küfür / hakaret / nefret söylemi filtresi (çekirdek liste).
+     * Daha kapsamlı sürümü (leetspeak, harf tekrarı, bölünmüş yazım) istemcide:
+     * src/lib/moderation/word-filter.ts
+     */
+    function clean(t) {
+      return !t.lower().matches('(?s).*(^|[^a-zçğıöşü0-9])(orospu|siktir|sikerim|sikeyim|sikik|yarrak|yarak|amına|amcık|amcik|pezevenk|kahpe|gavat|ibne|puşt|pust|şerefsiz|serefsiz|piç|yavşak|yavsak|dalyarak|fuck|bitch|cunt|nigger|nigga|faggot).*')
+        && !t.lower().matches('(?s).*(^|[^a-zçğıöşü0-9])(amk|aq|amq|sik|oç|shit|fag)([^a-zçğıöşü0-9]|$).*')
+        && !t.lower().matches('(?s).*(fuck|nigger|faggot|orospu|siktir|pezevenk).*');
+    }
+
+    // ---------- moderators/{uid} ----------
+    // Sadece Firebase Console / Admin SDK ile eklenir. Kişi kendi kaydını okuyabilir (panel görünürlüğü için).
+    match /moderators/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+      // Yönetici, doğrulanmış bir öğrenciyi kendi üniversitesinin moderatörü yapabilir / yetkisini alabilir.
+      allow create: if isAdmin()
+        && exists(/databases/$(database)/documents/users/$(uid))
+        && request.resource.data.university
+             == get(/databases/$(database)/documents/users/$(uid)).data.university
+        && request.resource.data.grantedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['university', 'grantedBy', 'createdAt']);
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- admins/{uid} ----------
+    // Sadece Firebase Console'dan eklenir; uygulama içinden kimse yönetici olamaz.
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // ---------- users/{uid} ----------
+    // Kayıt anında e-posta henüz doğrulanmamıştır, bu yüzden create için hasEduEmail yeterli.
+    match /users/{uid} {
+      // Kendi profilini her zaman (doğrulama öncesi dahil) okuyabilirsin.
+      // Başkalarının profilini sadece aynı üniversitedeysen görebilirsin (e-postalar başka kampüslere açık değil).
+      allow read: if signedIn() && (
+        request.auth.uid == uid
+        || (verifiedStudent() && resource.data.university == me().university)
+        || isAdmin()
+      );
+
+      allow create: if hasEduEmail()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.university is string
+        && request.auth.token.email.lower().matches('.*[@.]' + request.resource.data.university + '[.]edu[.]tr$')
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 80
+        && clean(request.resource.data.displayName)
+        && request.resource.data.researchConsent is bool
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(
+             ['uid', 'displayName', 'email', 'university', 'researchConsent', 'createdAt']);
+
+      // Öğrenci: ad, bölüm, sınıf, araştırma onayı. E-posta, üniversite, kayıt tarihi ve
+      // "banned" alanı öğrenci tarafından değiştirilemez.
+      // Profil fotoğrafı (photoURL) sadece yapay zeka onayından sonra Cloud Functions tarafından
+      // yazılır; öğrenci ve moderatör sadece KALDIRABİLİR (alanı silebilir).
+      allow update: if (
+          activeStudent()
+          && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['displayName', 'department', 'classYear', 'researchConsent', 'photoURL', 'headline'])
+          && (!('headline' in request.resource.data)
+              || (request.resource.data.headline is string
+                  && request.resource.data.headline.size() <= 100
+                  && clean(request.resource.data.headline)))
+          && !('photoURL' in request.resource.data && request.resource.data.photoURL != resource.data.get('photoURL', null))
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() >= 2
+          && request.resource.data.displayName.size() <= 80
+          && clean(request.resource.data.displayName)
+          && request.resource.data.researchConsent is bool
+          && (!('department' in request.resource.data)
+              || (request.resource.data.department is string
+                  && request.resource.data.department.size() <= 120
+                  && clean(request.resource.data.department)))
+          && (!('classYear' in request.resource.data)
+              || (request.resource.data.classYear is int
+                  && request.resource.data.classYear >= 1
+                  && request.resource.data.classYear <= 7))
+        )
+        // Moderatör: kendi üniversitesindeki (kendisi hariç) bir öğrenciyi kısıtlar / kısıtı kaldırır.
+        || (
+          isModerator()
+          && request.auth.uid != uid
+          && resource.data.university == me().university
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banned', 'photoURL'])
+          && request.resource.data.get('banned', false) is bool
+          && !('photoURL' in request.resource.data && request.resource.data.photoURL != resource.data.get('photoURL', null))
+        );
+
+      // Yönetici: resmi rozet ve kısıtlama (kendisi dışında kısıtlayamaz).
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['official', 'banned'])
+        && request.resource.data.get('official', false) is bool
+        && request.resource.data.get('banned', false) is bool
+        && (request.auth.uid != uid || request.resource.data.get('banned', false) == false);
+
+      // KVKK: öğrenci kendi profilini (hesabını) silebilir.
+      allow delete: if signedIn() && request.auth.uid == uid;
+
+      // ---------- users/{uid}/experiences/{expId} ----------
+      // Topluluk / görev deneyimleri (LinkedIn tarzı). Aynı üniversite görür, sadece sahibi yazar.
+      // Uygunsuz deneyimi o üniversitenin moderatörü ya da yönetici silebilir.
+      match /experiences/{expId} {
+        function owner() {
+          return get(/databases/$(database)/documents/users/$(uid)).data;
+        }
+        function month(v) {
+          return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
+        }
+        function validExperience() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['org', 'role', 'start', 'end'])
+            && d.org is string && d.org.size() >= 1 && d.org.size() <= 80 && clean(d.org)
+            && d.role is string && d.role.size() >= 1 && d.role.size() <= 80 && clean(d.role)
+            && month(d.start)
+            && (d.get('end', null) == null || (month(d.end) && d.end >= d.start));
+        }
+
+        allow read: if (signedIn() && request.auth.uid == uid)
+          || (verifiedStudent() && owner().university == me().university)
+          || isAdmin();
+        allow create, update: if activeStudent() && request.auth.uid == uid && validExperience();
+        allow delete: if (signedIn() && request.auth.uid == uid)
+          || (isModerator() && owner().university == me().university)
+          || isAdmin();
+      }
+    }
+
+    // ---------- groups/{groupId} ----------
+    match /groups/{groupId} {
+      // Aynı üniversitedeki doğrulanmış öğrenciler grupları görebilir (keşfet ve katıl).
+      allow read: if (verifiedStudent() && resource.data.university == me().university) || isAdmin();
+
+      allow create: if activeStudent()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.university == me().university
+        && request.resource.data.type in ['class', 'community']
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 80
+        && clean(request.resource.data.name)
+        && request.resource.data.createdAt == request.time
+        && (!('description' in request.resource.data)
+            || (request.resource.data.description is string
+                && request.resource.data.description.size() <= 300
+                && clean(request.resource.data.description)))
+        && request.resource.data.keys().hasOnly(
+             ['name', 'type', 'university', 'ownerId', 'memberIds', 'createdAt', 'description']);
+
+      // Katılma: sadece kendini memberIds'e ekleyebilirsin.
+      // Ayrılma: sadece kendini çıkarabilirsin (yöneticiysen yöneticilikten de düşersin).
+      // Kurucu: adı değiştirir, yönetici atar / alır, üye çıkarır. Kurucu kendini çıkaramaz.
+      allow update: if activeStudent()
+        && resource.data.university == me().university
+        && (
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+            && request.resource.data.memberIds.toSet().difference(resource.data.memberIds.toSet())
+                 == [request.auth.uid].toSet()
+          )
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'adminIds'])
+            && resource.data.ownerId != request.auth.uid
+            && resource.data.memberIds.toSet().difference(request.resource.data.memberIds.toSet())
+                 == [request.auth.uid].toSet()
+            && resource.data.get('adminIds', []).toSet()
+                 .difference(request.resource.data.get('adminIds', []).toSet())
+                 .hasOnly([request.auth.uid])
+            && request.resource.data.get('adminIds', []).toSet()
+                 .difference(resource.data.get('adminIds', []).toSet()).size() == 0
+          )
+          || (
+            resource.data.ownerId == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['name', 'adminIds', 'memberIds', 'description', 'photoURL'])
+            // Fotoğrafı sadece yapay zeka onayıyla Cloud Functions yazar; kurucu sadece kaldırabilir.
+            && !('photoURL' in request.resource.data
+                 && request.resource.data.photoURL != resource.data.get('photoURL', null))
+            && (!('description' in request.resource.data)
+                || (request.resource.data.description is string
+                    && request.resource.data.description.size() <= 300
+                    && clean(request.resource.data.description)))
+            && request.resource.data.name is string
+            && request.resource.data.name.size() >= 2
+            && request.resource.data.name.size() <= 80
+            && clean(request.resource.data.name)
+            // Kurucu sadece çıkarabilir (kimseyi zorla ekleyemez) ve kendini çıkaramaz.
+            && request.resource.data.memberIds.toSet().difference(resource.data.memberIds.toSet()).size() == 0
+            && request.auth.uid in request.resource.data.memberIds
+            // Yöneticiler üye olmak zorunda, en fazla 10 yönetici.
+            && request.resource.data.get('adminIds', []) is list
+            && request.resource.data.get('adminIds', []).size() <= 10
+            && request.resource.data.memberIds.toSet()
+                 .hasAll(request.resource.data.get('adminIds', []))
+          )
+        );
+
+      allow delete: if verifiedStudent() && (
+        resource.data.ownerId == request.auth.uid
+        || (isModerator() && resource.data.university == me().university)
+      );
+
+      function group() {
+        return get(/databases/$(database)/documents/groups/$(groupId)).data;
+      }
+
+      function moderatesGroup() {
+        return isModerator() && group().university == me().university;
+      }
+
+      /** Grubun kurucusu ya da yöneticisi mi? */
+      function groupAdmin() {
+        return group().ownerId == request.auth.uid
+          || (request.auth.uid in group().get('adminIds', []) && isMember(group()));
+      }
+
+      // ---------- groups/{groupId}/messages/{messageId} ----------
+      match /messages/{messageId} {
+        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+
+        allow create: if activeStudent()
+          && isMember(group())
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName == me().displayName
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 4000
+          && clean(request.resource.data.text)
+          && request.resource.data.createdAt == request.time;
+
+        allow update: if activeStudent()
+          && resource.data.authorId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+          && clean(request.resource.data.text);
+
+        allow delete: if verifiedStudent()
+          && (resource.data.authorId == request.auth.uid || groupAdmin() || moderatesGroup());
+      }
+
+      // ---------- groups/{groupId}/channels/{channelId} ----------
+      // WhatsApp topluluğu gibi alt gruplar (kanallar). Kurucu ve yöneticiler yönetir.
+      // adminOnly: sadece yöneticilerin yazabildiği duyuru kanalı.
+      match /channels/{channelId} {
+        function validChannel() {
+          let d = request.resource.data;
+          return d.name is string && d.name.size() >= 1 && d.name.size() <= 40 && clean(d.name)
+            && d.adminOnly is bool
+            && (!('description' in d)
+                || (d.description is string && d.description.size() <= 200 && clean(d.description)))
+            && d.keys().hasOnly(['name', 'adminOnly', 'description', 'createdBy', 'createdAt',
+                                 'photoURL', 'photoStatus', 'photoFile']);
+        }
+
+        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+        allow create: if activeStudent()
+          && groupAdmin()
+          && validChannel()
+          && !request.resource.data.keys().hasAny(['photoURL', 'photoStatus', 'photoFile'])
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if activeStudent()
+          && groupAdmin()
+          && validChannel()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['name', 'adminOnly', 'description', 'photoURL'])
+          && !('photoURL' in request.resource.data
+               && request.resource.data.photoURL != resource.data.get('photoURL', null));
+        allow delete: if verifiedStudent() && (groupAdmin() || moderatesGroup());
+
+        function channel() {
+          return get(/databases/$(database)/documents/groups/$(groupId)/channels/$(channelId)).data;
+        }
+
+        match /messages/{messageId} {
+          allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+          allow create: if activeStudent()
+            && isMember(group())
+            && (channel().adminOnly == false || groupAdmin())
+            && request.resource.data.authorId == request.auth.uid
+            && request.resource.data.authorName == me().displayName
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 4000
+            && clean(request.resource.data.text)
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'text', 'createdAt']);
+          allow update: if false;
+          allow delete: if verifiedStudent()
+            && (resource.data.authorId == request.auth.uid || groupAdmin() || moderatesGroup());
+        }
+      }
+
+      // ---------- groups/{groupId}/files/{fileId} ----------
+      // Dosyanın kendisi Storage'da (groups/{groupId}/...), burada sadece meta verisi durur.
+      // Görseller "pending" başlar; yapay zeka denetimi (Cloud Function) "approved" ya da "rejected" yapar.
+      match /files/{fileId} {
+        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+
+        allow create: if activeStudent()
+          && isMember(group())
+          && request.resource.data.uploaderId == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 200
+          && clean(request.resource.data.name)
+          && request.resource.data.size is int
+          && request.resource.data.size > 0
+          && request.resource.data.size <= 20 * 1024 * 1024
+          && request.resource.data.storagePath == 'groups/' + groupId + '/' + fileId
+          && (
+            (request.resource.data.contentType.matches('image/.*')
+              && request.resource.data.moderation == 'pending')
+            || (!request.resource.data.contentType.matches('image/.*')
+              && request.resource.data.moderation == 'none')
+          )
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(
+               ['name', 'size', 'contentType', 'storagePath', 'uploaderId', 'uploaderName',
+                'moderation', 'createdAt']);
+
+        allow update: if false;
+        allow delete: if verifiedStudent()
+          && (resource.data.uploaderId == request.auth.uid || groupAdmin() || moderatesGroup());
+      }
+
+      // ---------- groups/{groupId}/announcements/{announcementId} ----------
+      // Duyuruları grubun kurucusu ve yöneticileri yayınlar; tüm üyeler okur.
+      match /announcements/{announcementId} {
+        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+
+        allow create: if activeStudent()
+          && groupAdmin()
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName == me().displayName
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 2
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.body is string
+          && request.resource.data.body.size() <= 4000
+          && clean(request.resource.data.title)
+          && clean(request.resource.data.body)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(
+               ['title', 'body', 'authorId', 'authorName', 'createdAt']);
+
+        allow update: if false;
+        allow delete: if verifiedStudent()
+          && (groupAdmin() || moderatesGroup());
+      }
+
+      // ---------- groups/{groupId}/events/{eventId} ----------
+      // Etkinliği grup sahibi oluşturur; üyeler sadece kendilerini katılımcı
+      // listesine ekleyip çıkarabilir (RSVP).
+      match /events/{eventId} {
+        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+
+        allow create: if activeStudent()
+          && groupAdmin()
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 2
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 2000
+          && request.resource.data.location is string
+          && request.resource.data.location.size() <= 200
+          && clean(request.resource.data.title)
+          && clean(request.resource.data.description)
+          && clean(request.resource.data.location)
+          && request.resource.data.startsAt is timestamp
+          && request.resource.data.startsAt > request.time - duration.value(1, 'h')
+          && request.resource.data.attendeeIds == []
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(
+               ['title', 'description', 'location', 'startsAt', 'createdBy', 'attendeeIds', 'createdAt']);
+
+        allow update: if activeStudent()
+          && isMember(group())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['attendeeIds'])
+          && (
+            request.resource.data.attendeeIds.toSet().difference(resource.data.attendeeIds.toSet())
+              == [request.auth.uid].toSet()
+            || resource.data.attendeeIds.toSet().difference(request.resource.data.attendeeIds.toSet())
+              == [request.auth.uid].toSet()
+          );
+
+        allow delete: if verifiedStudent()
+          && (groupAdmin() || moderatesGroup());
+      }
+    }
+
+    // ---------- posts/{postId} ----------
+    // Kampüs akışı: aynı üniversitedeki doğrulanmış öğrenciler görür, herkes kendi adına paylaşır.
+    // Gizlenen gönderileri (hidden) sadece yazarı ve moderatörler görür.
+    match /posts/{postId} {
+      allow read: if (verifiedStudent()
+        && resource.data.university == me().university
+        && (resource.data.hidden == false
+            || resource.data.authorId == request.auth.uid
+            || isModerator()))
+        || isAdmin();
+
+      /**
+       * Gönderi eki: sadece kendi yüklediğin, bu gönderiye ait Storage dosyası.
+       * Bağlantı Firebase Storage dışına çıkamaz (izleme pikseli, zararlı site vb. engellenir).
+       */
+      function validAttachment(a) {
+        return a.keys().hasOnly(['type', 'path', 'url', 'name', 'size', 'contentType'])
+          && a.type in ['image', 'file']
+          && a.path is string
+          && a.path.matches('posts/' + request.auth.uid + '/' + postId + '/[^/]+')
+          && a.url is string
+          && a.url.matches('https://firebasestorage[.]googleapis[.]com/v0/b/[^/]+/o/posts%2F' + request.auth.uid + '%2F' + postId + '%2F.+')
+          && a.name is string && a.name.size() <= 120 && clean(a.name)
+          && a.size is int && a.size > 0 && a.size <= 10 * 1024 * 1024
+          && a.contentType is string;
+      }
+      function validAttachments(list) {
+        return list is list && list.size() <= 5
+          && (list.size() < 1 || validAttachment(list[0]))
+          && (list.size() < 2 || validAttachment(list[1]))
+          && (list.size() < 3 || validAttachment(list[2]))
+          && (list.size() < 4 || validAttachment(list[3]))
+          && (list.size() < 5 || validAttachment(list[4]));
+      }
+
+      allow create: if activeStudent()
+        && request.resource.data.authorId == request.auth.uid
+        // Yazar adı taklit edilemez: ya kendi adın ya da (sadece yönetici) resmi StuZync hesabı.
+        && (
+          (!('asOfficial' in request.resource.data)
+            && request.resource.data.authorName == me().displayName)
+          || (request.resource.data.get('asOfficial', false) == true
+            && isAdmin()
+            && request.resource.data.authorName == 'StuZync')
+        )
+        && request.resource.data.university == me().university
+        && request.resource.data.text is string
+        && (request.resource.data.text.size() > 0
+            || request.resource.data.get('attachments', []).size() > 0)
+        && validAttachments(request.resource.data.get('attachments', []))
+        && request.resource.data.text.size() <= 2000
+        && clean(request.resource.data.text)
+        && request.resource.data.likedBy == []
+        && request.resource.data.commentCount == 0
+        && request.resource.data.hidden == false
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(
+             ['authorId', 'authorName', 'university', 'text', 'likedBy', 'commentCount', 'hidden',
+              'attachments', 'asOfficial', 'createdAt']);
+
+      // Beğeni: sadece kendini ekle/çıkar. Yorum sayacı: sadece 1 artır/azalt.
+      // Moderatör: sadece "hidden" alanını değiştirebilir.
+      allow update: if verifiedStudent()
+        && resource.data.university == me().university
+        && (
+          (
+            activeStudent()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy'])
+            && (
+              request.resource.data.likedBy.toSet().difference(resource.data.likedBy.toSet())
+                == [request.auth.uid].toSet()
+              || resource.data.likedBy.toSet().difference(request.resource.data.likedBy.toSet())
+                == [request.auth.uid].toSet()
+            )
+          )
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentCount'])
+            && (request.resource.data.commentCount == resource.data.commentCount + 1
+              || request.resource.data.commentCount == resource.data.commentCount - 1)
+            && request.resource.data.commentCount >= 0
+          )
+          || (
+            isModerator()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden'])
+            && request.resource.data.hidden is bool
+          )
+        )
+        // Yazar: kendi gönderisinin metnini düzenler (gizlenmiş gönderi düzenlemeyle açılmaz).
+        || (
+          activeStudent()
+          && resource.data.authorId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
+          && request.resource.data.text is string
+          && (request.resource.data.text.size() > 0
+              || resource.data.get('attachments', []).size() > 0)
+          && request.resource.data.text.size() <= 2000
+          && clean(request.resource.data.text)
+          && request.resource.data.editedAt == request.time
+        )
+        // Yönetici: gönderiyi ana sayfaya sabitler / sabitlemeyi kaldırır.
+        || (
+          isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned'])
+          && request.resource.data.pinned is bool
+        )
+        // Yönetici: KENDİ gönderisini resmi StuZync hesabına taşır ya da geri alır.
+        || (
+          isAdmin()
+          && resource.data.authorId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['asOfficial', 'authorName'])
+          && (
+            (request.resource.data.asOfficial == true && request.resource.data.authorName == 'StuZync')
+            || (request.resource.data.asOfficial == false
+                && request.resource.data.authorName == me().displayName)
+          )
+        );
+
+      allow delete: if verifiedStudent()
+        && (resource.data.authorId == request.auth.uid
+            || (isModerator() && resource.data.university == me().university));
+
+      match /comments/{commentId} {
+        function post() {
+          return get(/databases/$(database)/documents/posts/$(postId)).data;
+        }
+
+        allow read: if verifiedStudent()
+          && post().university == me().university
+          && (resource.data.hidden == false
+              || resource.data.authorId == request.auth.uid
+              || isModerator());
+
+        allow create: if activeStudent()
+          && post().university == me().university
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.authorName == me().displayName
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000
+          && clean(request.resource.data.text)
+          && request.resource.data.hidden == false
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(
+               ['authorId', 'authorName', 'text', 'hidden', 'createdAt']);
+
+        allow update: if isModerator()
+          && post().university == me().university
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden'])
+          && request.resource.data.hidden is bool;
+
+        allow delete: if verifiedStudent()
+          && (resource.data.authorId == request.auth.uid
+              || (isModerator() && post().university == me().university));
+      }
+    }
+
+    // ---------- reports/{reportId} ----------
+    // Kullanıcı bildirimi. Belge kimliği "{bildiren}__{hedefAnahtarı}" olduğu için
+    // aynı kişi aynı içeriği ikinci kez bildiremez (create, var olan belgede reddedilir).
+    match /reports/{reportId} {
+      allow create: if activeStudent()
+        && request.resource.data.reporterId == request.auth.uid
+        && reportId == request.auth.uid + '__' + request.resource.data.targetKey
+        && request.resource.data.university == me().university
+        && request.resource.data.targetType in ['post', 'comment', 'message', 'file', 'announcement', 'event', 'user', 'group', 'experience']
+        && request.resource.data.targetPath is string
+        && request.resource.data.targetPath.size() <= 300
+        && request.resource.data.targetKey == request.resource.data.targetPath.replace('/', '~')
+        && request.resource.data.targetAuthorId is string
+        && request.resource.data.reason in ['spam', 'harassment', 'hate', 'inappropriate', 'other']
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 500
+        && request.resource.data.status == 'open'
+        && request.resource.data.source == 'user'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(
+             ['reporterId', 'university', 'targetType', 'targetPath', 'targetKey', 'targetAuthorId',
+              'reason', 'note', 'status', 'source', 'createdAt']);
+
+      allow read: if (isModerator() && resource.data.university == me().university) || isAdmin();
+
+      allow update: if isModerator()
+        && resource.data.university == me().university
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'resolution', 'resolvedBy', 'resolvedAt'])
+        && request.resource.data.status in ['resolved', 'dismissed']
+        && request.resource.data.resolvedBy == request.auth.uid
+        && request.resource.data.resolvedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    // ---------- events/{eventId} ----------
+    // TÜBİTAK pilot çalışması için anonim kullanım olayları.
+    // Sadece onay veren kullanıcılar yazabilir. Sadece proje yürütücüsü (yönetici) okuyabilir:
+    // yönetici panelindeki kullanım grafiği için. İçerik tutulmaz, sadece tür ve zaman.
+    match /events/{eventId} {
+      allow read: if isAdmin();
+      allow update, delete: if false;
+
+      allow create: if verifiedStudent()
+        && me().researchConsent == true
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.type in [
+             'session_start', 'group_created', 'group_joined', 'message_sent',
+             'file_shared', 'announcement_viewed', 'event_rsvp',
+             'post_created', 'post_liked', 'comment_created']
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['uid', 'type', 'groupId', 'createdAt']);
+    }
+  }
+}

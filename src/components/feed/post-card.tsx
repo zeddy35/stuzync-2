@@ -1,0 +1,470 @@
+"use client";
+
+import { ReportButton } from "@/components/moderation/report-button";
+import { checkText } from "@/lib/moderation/word-filter";
+import { useEffect, useState, type FormEvent } from "react";
+import { onSnapshot } from "firebase/firestore";
+import {
+  Heart,
+  MessageCircle,
+  Pin,
+  BadgeCheck,
+  Download,
+  FileText,
+  Pencil,
+  PinOff,
+  SendHorizontal,
+  Trash2,
+} from "lucide-react";
+import { OfficialBadge } from "@/components/ui/official-badge";
+import { LogoMark } from "@/components/logo";
+import { useAuth } from "@/contexts/auth-provider";
+import Link from "next/link";
+import { useUserMeta } from "@/lib/user-photos";
+import { setPinned } from "@/lib/admin";
+import { useI18n } from "@/i18n/provider";
+import { authErrorMessage } from "@/lib/auth-errors";
+import {
+  addComment,
+  COMMENT_MAX,
+  commentsQuery,
+  deleteComment,
+  deletePost,
+  setPostOfficial,
+  editPost,
+  POST_MAX,
+  toComment,
+  toggleLike,
+} from "@/lib/posts";
+import { relativeTime } from "@/lib/relative-time";
+import type { Comment, Post, PostAttachment, UserProfile } from "@/lib/types";
+import { Avatar } from "@/components/ui/avatar";
+import { cn } from "@/lib/cn";
+
+export function PostCard({
+  post,
+  profile,
+  onError,
+}: {
+  post: Post;
+  profile: UserProfile;
+  onError: (msg: string) => void;
+}) {
+  const { t, locale } = useI18n();
+  const f = t.feed;
+  const liked = post.likedBy.includes(profile.uid);
+  const mine = post.authorId === profile.uid;
+  const { isAdmin } = useAuth();
+  const authorMeta = useUserMeta(post.authorId);
+  const date = post.createdAt?.toDate();
+  const [open, setOpen] = useState(false);
+  const [comments, setComments] = useState<Comment[] | null>(null);
+  const [text, setText] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // Çift tıklamada eski "beğenilmemiş" durumuyla ikinci istek gitmesin.
+  const [liking, setLiking] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    return onSnapshot(
+      commentsQuery(post.id),
+      (s) => setComments(s.docs.map(toComment)),
+      (err) => onError(authErrorMessage(err, t)),
+    );
+  }, [open, post.id, t, onError]);
+
+  async function run(fn: () => Promise<void>) {
+    try {
+      await fn();
+    } catch (err) {
+      onError(authErrorMessage(err, t));
+    }
+  }
+
+  async function onComment(e: FormEvent) {
+    e.preventDefault();
+    if (!text.trim()) return;
+    if (!checkText(text).ok) return onError(t.moderation.blocked);
+    setBusy(true);
+    await run(async () => {
+      await addComment(profile, post.id, text);
+      setText("");
+    });
+    setBusy(false);
+  }
+
+  return (
+    <article
+      className={cn(
+        "rounded-2xl border bg-surface p-4 sm:p-5",
+        post.pinned ? "border-brand/40" : "border-line",
+      )}
+    >
+      {post.pinned && (
+        <p className="mb-3 flex items-center gap-1.5 border-b border-line pb-2 text-xs font-semibold text-muted">
+          <Pin className="size-3.5 text-brand" aria-hidden />
+          {f.pinned}
+        </p>
+      )}
+      <header className="flex items-center gap-3">
+        {post.asOfficial ? (
+          <LogoMark className="size-10 shrink-0" />
+        ) : (
+          <Link href={`/profile/${post.authorId}`} className="shrink-0">
+            <Avatar name={post.authorName} uid={post.authorId} />
+          </Link>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="flex min-w-0 items-center gap-1.5">
+            {post.asOfficial ? (
+              <span className="truncate text-sm font-semibold">
+                {post.authorName}
+              </span>
+            ) : (
+              <Link
+                href={`/profile/${post.authorId}`}
+                className="truncate text-sm font-semibold hover:text-brand hover:underline"
+              >
+                {post.authorName}
+              </Link>
+            )}
+            <OfficialBadge
+              {...(post.asOfficial
+                ? { official: true }
+                : { uid: post.authorId })}
+            />
+          </p>
+          {post.asOfficial ? (
+            <p className="truncate text-xs text-muted">{f.officialAccount}</p>
+          ) : (
+            authorMeta.headline && (
+              <p className="truncate text-xs text-muted">
+                {authorMeta.headline}
+              </p>
+            )
+          )}
+          <p className="text-xs text-muted">
+            {date ? relativeTime(date, locale, f.justNow) : f.justNow}
+            {post.editedAt && ` · ${f.edited}`}
+          </p>
+        </div>
+        {isAdmin && mine && (
+          <button
+            type="button"
+            aria-label={post.asOfficial ? f.moveToMe : f.moveToOfficial}
+            title={post.asOfficial ? f.moveToMe : f.moveToOfficial}
+            onClick={() =>
+              run(() => setPostOfficial(profile, post.id, !post.asOfficial))
+            }
+            className={cn(
+              "grid size-8 place-items-center rounded-lg hover:bg-brand-soft hover:text-brand",
+              post.asOfficial ? "text-brand" : "text-muted",
+            )}
+          >
+            <BadgeCheck className="size-4" aria-hidden />
+          </button>
+        )}
+        {isAdmin && (
+          <button
+            type="button"
+            aria-label={post.pinned ? f.unpin : f.pin}
+            title={post.pinned ? f.unpin : f.pin}
+            onClick={() => run(() => setPinned(post.id, !post.pinned))}
+            className={cn(
+              "grid size-8 place-items-center rounded-lg hover:bg-brand-soft hover:text-brand",
+              post.pinned ? "text-brand" : "text-muted",
+            )}
+          >
+            {post.pinned ? (
+              <PinOff className="size-4" aria-hidden />
+            ) : (
+              <Pin className="size-4" aria-hidden />
+            )}
+          </button>
+        )}
+        {mine && !editing && (
+          <button
+            type="button"
+            aria-label={f.edit}
+            title={f.edit}
+            onClick={() => {
+              setDraft(post.text);
+              setEditing(true);
+            }}
+            className="grid size-8 place-items-center rounded-lg text-muted hover:bg-line/40 hover:text-foreground"
+          >
+            <Pencil className="size-4" aria-hidden />
+          </button>
+        )}
+        {mine && (
+          <button
+            type="button"
+            aria-label={f.delete}
+            onClick={() =>
+              confirm(f.deleteConfirm) && run(() => deletePost(post.id))
+            }
+            className="grid size-8 place-items-center rounded-lg text-muted hover:bg-danger/10 hover:text-danger"
+          >
+            <Trash2 className="size-4" aria-hidden />
+          </button>
+        )}
+        <ReportButton
+          compact
+          target={{
+            type: "post",
+            path: `posts/${post.id}`,
+            authorId: post.authorId,
+          }}
+        />
+      </header>
+
+      {editing ? (
+        <form
+          className="mt-3 flex flex-col gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const next = draft.trim();
+            if (!next || next === post.text) return setEditing(false);
+            if (!checkText(next).ok) return onError(t.moderation.blocked);
+            setSaving(true);
+            try {
+              await editPost(post.id, next);
+              setEditing(false);
+            } catch (err) {
+              onError(authErrorMessage(err, t));
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            maxLength={POST_MAX}
+            rows={4}
+            autoFocus
+            className="w-full resize-y rounded-xl border border-line bg-background px-3 py-2 text-[15px] leading-relaxed outline-none focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/20"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="h-8 rounded-lg border border-line px-3 text-sm font-medium hover:bg-line/40"
+            >
+              {f.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={saving || !draft.trim()}
+              className="h-8 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-foreground hover:bg-brand-dark disabled:opacity-50"
+            >
+              {saving ? f.saving : f.save}
+            </button>
+          </div>
+        </form>
+      ) : (
+        post.text && (
+          <p className="mt-3 whitespace-pre-wrap break-words text-[15px] leading-relaxed">
+            {post.text}
+          </p>
+        )
+      )}
+
+      <Attachments items={post.attachments ?? []} />
+
+      <div className="mt-4 flex items-center gap-1 border-t border-line pt-2 text-sm">
+        <button
+          type="button"
+          onClick={async () => {
+            if (liking) return;
+            setLiking(true);
+            await run(() => toggleLike(profile, post));
+            setLiking(false);
+          }}
+          disabled={liking}
+          aria-pressed={liked}
+          className={cn(
+            "flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors hover:bg-line/40",
+            liked ? "text-danger" : "text-muted",
+          )}
+        >
+          <Heart
+            className={cn("size-4", liked && "fill-current")}
+            aria-hidden
+          />
+          {post.likedBy.length > 0 ? f.likes(post.likedBy.length) : f.like}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-muted transition-colors hover:bg-line/40"
+        >
+          <MessageCircle className="size-4" aria-hidden />
+          {f.comments(Math.max(0, post.commentCount))}
+        </button>
+      </div>
+
+      {open && (
+        <div className="mt-2 flex flex-col gap-3">
+          {comments === null ? (
+            <p className="text-xs text-muted">{t.common.loading}</p>
+          ) : (
+            comments.map((c) => {
+              const cd = c.createdAt?.toDate();
+              return (
+                <div key={c.id} className="flex gap-2.5">
+                  <Link href={`/profile/${c.authorId}`} className="shrink-0">
+                    <Avatar
+                      name={c.authorName}
+                      uid={c.authorId}
+                      className="size-8 text-xs"
+                    />
+                  </Link>
+                  <div className="min-w-0 flex-1 rounded-xl bg-line/40 px-3 py-2">
+                    <div className="flex items-baseline gap-2">
+                      <Link
+                        href={`/profile/${c.authorId}`}
+                        className="truncate text-xs font-semibold hover:text-brand hover:underline"
+                      >
+                        {c.authorName}
+                      </Link>
+                      <OfficialBadge uid={c.authorId} />
+                      <p className="text-[11px] text-muted">
+                        {cd ? relativeTime(cd, locale, f.justNow) : f.justNow}
+                      </p>
+                      {c.authorId === profile.uid && (
+                        <button
+                          type="button"
+                          aria-label={f.delete}
+                          onClick={() =>
+                            confirm(f.deleteCommentConfirm) &&
+                            run(() => deleteComment(post, c.id))
+                          }
+                          className="ml-auto text-muted hover:text-danger"
+                        >
+                          <Trash2 className="size-3.5" aria-hidden />
+                        </button>
+                      )}
+                      <ReportButton
+                        compact
+                        className="ml-auto"
+                        target={{
+                          type: "comment",
+                          path: `posts/${post.id}/comments/${c.id}`,
+                          authorId: c.authorId,
+                        }}
+                      />
+                    </div>
+                    <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">
+                      {c.text}
+                    </p>
+                  </div>
+                </div>
+              );
+            })
+          )}
+
+          <form onSubmit={onComment} className="flex items-center gap-2">
+            <label htmlFor={`c-${post.id}`} className="sr-only">
+              {f.commentPlaceholder}
+            </label>
+            <input
+              id={`c-${post.id}`}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              maxLength={COMMENT_MAX}
+              placeholder={f.commentPlaceholder}
+              className="h-10 flex-1 rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+            />
+            <button
+              type="submit"
+              disabled={busy || !text.trim()}
+              aria-label={f.send}
+              className="grid size-10 place-items-center rounded-xl bg-brand text-brand-foreground disabled:opacity-50"
+            >
+              <SendHorizontal className="size-4" aria-hidden />
+            </button>
+          </form>
+        </div>
+      )}
+    </article>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function Attachments({ items }: { items: PostAttachment[] }) {
+  const { t } = useI18n();
+  const f = t.feed;
+  const images = items.filter((a) => a.type === "image");
+  const files = items.filter((a) => a.type === "file");
+  if (!items.length) return null;
+
+  return (
+    <div className="mt-3 flex flex-col gap-2">
+      {images.length > 0 && (
+        <div
+          className={cn(
+            "grid gap-1 overflow-hidden rounded-xl",
+            images.length > 1 && "grid-cols-2",
+            images.length === 3 && "grid-rows-2",
+          )}
+        >
+          {images.map((img, i) => (
+            <a
+              key={img.path}
+              href={img.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={f.openImage}
+              className={cn(
+                "block bg-line",
+                images.length === 1 ? "max-h-[520px]" : "aspect-square",
+                images.length === 3 && i === 0 && "row-span-2 aspect-auto",
+              )}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={img.url}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className={cn(
+                  "size-full object-cover",
+                  images.length === 1 && "max-h-[520px] w-full",
+                )}
+              />
+            </a>
+          ))}
+        </div>
+      )}
+      {files.map((file) => (
+        <a
+          key={file.path}
+          href={file.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center gap-3 rounded-xl border border-line bg-background px-3 py-2.5 transition-colors hover:border-brand"
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-soft">
+            <FileText className="size-5 text-brand" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">
+              {file.name}
+            </span>
+            <span className="block text-xs text-muted">
+              {file.name.split(".").pop()?.toUpperCase()} ·{" "}
+              {(file.size / 1024 / 1024).toFixed(1)} MB
+            </span>
+          </span>
+          <Download className="size-4 shrink-0 text-muted" aria-hidden />
+        </a>
+      ))}
+    </div>
+  );
+}

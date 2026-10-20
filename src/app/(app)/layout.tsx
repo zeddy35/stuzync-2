@@ -1,0 +1,191 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  CalendarDays,
+  Gauge,
+  House,
+  LayoutDashboard,
+  LogOut,
+  Megaphone,
+  Settings,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
+import { useAuth } from "@/contexts/auth-provider";
+import { useI18n } from "@/i18n/provider";
+import { logResearchEvent } from "@/lib/research";
+import { cn } from "@/lib/cn";
+import { Logo } from "@/components/logo";
+import { Button } from "@/components/ui/button";
+
+/**
+ * Giriş yapmış ve e-postasını doğrulamış öğrencilere özel alan.
+ * Not: Bu yönlendirme yalnızca kullanıcı deneyimi içindir; asıl erişim
+ * kontrolü firestore.rules içinde sunucu tarafında yapılır.
+ */
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { user, profile, loading, configured, isModerator, isAdmin, logout } =
+    useAuth();
+  const { t } = useI18n();
+  const sessionLogged = useRef(false);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!configured || !user) router.replace("/login");
+    else if (!user.emailVerified) router.replace("/verify");
+  }, [user, loading, configured, router]);
+
+  useEffect(() => {
+    if (!user?.emailVerified || !profile || sessionLogged.current) return;
+    sessionLogged.current = true;
+    void logResearchEvent(user.uid, profile.researchConsent, "session_start");
+  }, [user, profile]);
+
+  if (loading || !user?.emailVerified) {
+    return (
+      <div className="grid min-h-dvh place-items-center text-sm text-muted">
+        {t.common.loading}
+      </div>
+    );
+  }
+
+  const nav = [
+    { href: "/feed", label: t.nav.feed, icon: House },
+    { href: "/groups", label: t.nav.groups, icon: Users },
+    { href: "/announcements", label: t.nav.announcements, icon: Megaphone },
+    { href: "/events", label: t.nav.events, icon: CalendarDays },
+    { href: "/dashboard", label: t.nav.dashboard, icon: LayoutDashboard },
+  ];
+  const isActive = (href: string) => pathname.startsWith(href);
+
+  return (
+    <div className="min-h-dvh">
+      <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-6">
+            <Logo href="/feed" />
+            {/* Masaüstü menüsü */}
+            <nav className="hidden items-center gap-1 text-sm font-medium md:flex">
+              {nav.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "rounded-lg px-3 py-1.5 transition-colors",
+                    isActive(item.href)
+                      ? "bg-brand-soft text-brand"
+                      : "text-muted hover:bg-line/40 hover:text-foreground",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+          <div className="flex items-center gap-1">
+            <Link
+              href={profile ? `/profile/${profile.uid}` : "/settings"}
+              className="mr-2 hidden text-sm text-muted hover:text-brand lg:inline"
+            >
+              {profile?.displayName ?? user.email}
+            </Link>
+            {isAdmin && (
+              <Link
+                href="/admin"
+                aria-label={t.nav.admin}
+                title={t.nav.admin}
+                className={cn(
+                  "grid size-9 place-items-center rounded-lg transition-colors",
+                  isActive("/admin")
+                    ? "bg-brand-soft text-brand"
+                    : "text-muted hover:bg-line/40 hover:text-foreground",
+                )}
+              >
+                <Gauge className="size-4" aria-hidden />
+              </Link>
+            )}
+            {isModerator && (
+              <Link
+                href="/moderation"
+                aria-label={t.nav.moderation}
+                title={t.nav.moderation}
+                className={cn(
+                  "grid size-9 place-items-center rounded-lg transition-colors",
+                  isActive("/moderation")
+                    ? "bg-brand-soft text-brand"
+                    : "text-muted hover:bg-line/40 hover:text-foreground",
+                )}
+              >
+                <ShieldCheck className="size-4" aria-hidden />
+              </Link>
+            )}
+            <Link
+              href="/settings"
+              aria-label={t.nav.settings}
+              className={cn(
+                "grid size-9 place-items-center rounded-lg transition-colors",
+                isActive("/settings")
+                  ? "bg-brand-soft text-brand"
+                  : "text-muted hover:bg-line/40 hover:text-foreground",
+              )}
+            >
+              <Settings className="size-4" aria-hidden />
+            </Link>
+            <Button
+              variant="ghost"
+              className="h-9 px-2.5"
+              aria-label={t.common.logout}
+              onClick={async () => {
+                await logout();
+                router.replace("/");
+              }}
+            >
+              <LogOut className="size-4" aria-hidden />
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 md:pb-8 md:pt-8">
+        {profile?.banned && (
+          <div
+            role="alert"
+            className="mb-6 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger"
+          >
+            {t.moderation.banned}
+          </div>
+        )}
+        {children}
+      </main>
+
+      {/* Mobil alt menü */}
+      <nav
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        aria-label="Mobile"
+      >
+        <ul className="grid grid-cols-5">
+          {nav.map(({ href, label, icon: Icon }) => (
+            <li key={href}>
+              <Link
+                href={href}
+                aria-current={isActive(href) ? "page" : undefined}
+                className={cn(
+                  "flex flex-col items-center gap-0.5 py-2 text-[10px] font-medium",
+                  isActive(href) ? "text-brand" : "text-muted",
+                )}
+              >
+                <Icon className="size-5" aria-hidden />
+                <span className="max-w-full truncate px-0.5">{label}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+  );
+}
