@@ -11,6 +11,7 @@ import {
   MessageCircle,
   MessagesSquare,
   ShieldCheck,
+  UserPlus,
   X,
 } from "lucide-react";
 import { useI18n } from "@/i18n/provider";
@@ -32,6 +33,7 @@ const ICON = {
   dm: MessagesSquare,
   mention: AtSign,
   reply: CornerDownRight,
+  follow: UserPlus,
 } as const;
 
 export function useNotificationTitle() {
@@ -52,7 +54,9 @@ export function useNotificationTitle() {
                 ? n.mention(x.actorName)
                 : x.type === "reply"
                   ? n.reply(x.actorName)
-                  : n.groupAdmin(x.groupName ?? "");
+                  : x.type === "follow"
+                    ? n.follow(x.actorName, x.text === "connection")
+                    : n.groupAdmin(x.groupName ?? "");
 }
 
 /** Tek bildirim satırı. compact: açılır penceredeki sıkı görünüm. */
@@ -99,7 +103,7 @@ export function NotificationItem({
         <p className={cn("text-sm", compact && "leading-snug")}>
           <span className={cn(!x.read && "font-semibold")}>{title(x)}</span>
         </p>
-        {x.text && (
+        {x.text && x.type !== "follow" && (
           <p
             className={cn(
               "mt-0.5 text-muted",

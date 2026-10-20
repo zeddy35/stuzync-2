@@ -294,6 +294,11 @@ service cloud.firestore {
         return isModerator() && group().university == me().university;
       }
 
+      /** Topluluğu takip ediyor mu? (üye olmadan duyuru ve etkinlikleri görür) */
+      function followsGroup() {
+        return exists(/databases/$(database)/documents/follows/$(request.auth.uid + '__group:' + groupId));
+      }
+
       /** Grubun kurucusu ya da yöneticisi mi? */
       function groupAdmin() {
         return group().ownerId == request.auth.uid
@@ -412,7 +417,7 @@ service cloud.firestore {
       // ---------- groups/{groupId}/announcements/{announcementId} ----------
       // Duyuruları grubun kurucusu ve yöneticileri yayınlar; tüm üyeler okur.
       match /announcements/{announcementId} {
-        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup() || followsGroup());
 
         allow create: if activeStudent()
           && groupAdmin()
@@ -438,7 +443,7 @@ service cloud.firestore {
       // Etkinliği grup sahibi oluşturur; üyeler sadece kendilerini katılımcı
       // listesine ekleyip çıkarabilir (RSVP).
       match /events/{eventId} {
-        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup() || followsGroup());
 
         allow create: if activeStudent()
           && groupAdmin()
@@ -681,6 +686,34 @@ service cloud.firestore {
     // TÜBİTAK pilot çalışması için anonim kullanım olayları.
     // Sadece onay veren kullanıcılar yazabilir. Sadece proje yürütücüsü (yönetici) okuyabilir:
     // yönetici panelindeki kullanım grafiği için. İçerik tutulmaz, sadece tür ve zaman.
+    // ---------- follows/{followerId__targetId} ----------
+    // Takip: tek yönlü, onay gerektirmez. İki taraf birbirini takip ederse "bağlantı" sayılır.
+    // targetId "stuzync" ise resmi StuZync hesabı takip edilir.
+    match /follows/{followId} {
+      allow read: if verifiedStudent() && resource.data.university == me().university;
+
+      allow create: if activeStudent()
+        && request.resource.data.followerId == request.auth.uid
+        && followId == request.auth.uid + '__' + request.resource.data.targetId
+        && request.resource.data.targetId is string
+        && request.resource.data.targetId != request.auth.uid
+        && request.resource.data.university == me().university
+        && (request.resource.data.targetId == 'stuzync'
+            // Topluluk takibi: "group:{groupId}"
+            || (request.resource.data.targetId.matches('group:[A-Za-z0-9]+')
+                && exists(/databases/$(database)/documents/groups/$(request.resource.data.targetId.split(':')[1]))
+                && get(/databases/$(database)/documents/groups/$(request.resource.data.targetId.split(':')[1])).data.university
+                     == me().university)
+            || (exists(/databases/$(database)/documents/users/$(request.resource.data.targetId))
+                && get(/databases/$(database)/documents/users/$(request.resource.data.targetId)).data.university
+                     == me().university))
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['followerId', 'targetId', 'university', 'createdAt']);
+
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.followerId == request.auth.uid;
+    }
+
     // ---------- conversations/{convId} ----------
     // Birebir mesajlaşma (DM). Kimlik iki uid'in alfabetik birleşimi: "a_b".
     // Sadece iki taraf okur ve yazar; moderatör ve yönetici dahil kimse okuyamaz (gizlilik).

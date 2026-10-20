@@ -539,6 +539,25 @@ const tr = {
     close: "Kapat",
     seeAll: "Tüm mesajları aç",
   },
+  follow: {
+    follow: "Takip et",
+    following: "Takip ediliyor",
+    unfollow: "Takibi bırak",
+    connected: "Bağlantı",
+    connectedHint: "Birbirinizi takip ediyorsunuz",
+    followers: (n: number) => `${n} takipçi`,
+    followersLabel: "Takipçiler",
+    followingCount: (n: number) => `${n} takip`,
+    tabAll: "Tümü",
+    tabFollowing: "Takip ettiklerin",
+    emptyFollowing:
+      'Takip ettiğin kişilerin gönderileri burada görünür. Profillere gidip "Takip et"e bas.',
+    followsYou: "Seni takip ediyor",
+    groupHint:
+      "Takip edersen üye olmadan duyurularını ve etkinliklerini görür, yenilerinde bildirim alırsın.",
+    followerView:
+      "Takip ediyorsun: duyurular ve etkinlikler. Sohbet ve dosyalar için katıl.",
+  },
   notifications: {
     title: "Bildirimler",
     empty: "Henüz bildirim yok. Paylaşım yaptıkça burada haberler belirecek 🔔",
@@ -553,6 +572,10 @@ const tr = {
     dm: (name: string) => `${name} sana mesaj gönderdi`,
     mention: (name: string) => `${name} senden bahsetti`,
     reply: (name: string) => `${name} yorumuna yanıt verdi`,
+    follow: (name: string, connected: boolean) =>
+      connected
+        ? `${name} ile artık bağlantısınız 🤝`
+        : `${name} seni takip etmeye başladı`,
   },
   post: {
     notFound: "Bu gönderi bulunamadı ya da kaldırılmış.",
@@ -1148,6 +1171,25 @@ const en: Dictionary = {
     close: "Close",
     seeAll: "Open all messages",
   },
+  follow: {
+    follow: "Follow",
+    following: "Following",
+    unfollow: "Unfollow",
+    connected: "Connected",
+    connectedHint: "You follow each other",
+    followers: (n: number) => `${n} followers`,
+    followersLabel: "Followers",
+    followingCount: (n: number) => `${n} following`,
+    tabAll: "All",
+    tabFollowing: "Following",
+    emptyFollowing:
+      'Posts from people you follow show up here. Open a profile and tap "Follow".',
+    followsYou: "Follows you",
+    groupHint:
+      "Follow to see announcements and events without joining, and get notified about new ones.",
+    followerView:
+      "You follow this community: announcements and events. Join for chat and files.",
+  },
   notifications: {
     title: "Notifications",
     empty:
@@ -1163,6 +1205,10 @@ const en: Dictionary = {
     dm: (name: string) => `${name} sent you a message`,
     mention: (name: string) => `${name} mentioned you`,
     reply: (name: string) => `${name} replied to your comment`,
+    follow: (name: string, connected: boolean) =>
+      connected
+        ? `You and ${name} are now connected 🤝`
+        : `${name} started following you`,
   },
   post: {
     notFound: "This post doesn't exist or was removed.",

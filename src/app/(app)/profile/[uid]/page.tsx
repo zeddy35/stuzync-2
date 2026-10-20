@@ -10,6 +10,8 @@ import { useI18n } from "@/i18n/provider";
 import { firestore } from "@/lib/firebase/client";
 import { openConversation } from "@/lib/dm";
 import { useMessagingDock } from "@/components/messaging/messaging-dock";
+import { FollowButton } from "@/components/follow-button";
+import { useFollow, useFollowCounts } from "@/lib/follows";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { universityName } from "@/lib/edu";
 import { userPostsQuery } from "@/lib/experiences";
@@ -33,6 +35,8 @@ export default function ProfilePage() {
   const [opening, setOpening] = useState(false);
   const router = useRouter();
   const { openChat } = useMessagingDock();
+  const { followers } = useFollow();
+  const counts = useFollowCounts(uid, me?.university);
 
   useEffect(
     () =>
@@ -95,7 +99,8 @@ export default function ProfilePage() {
                 {p.edit}
               </Link>
             ) : (
-              <div className="mb-1 flex items-center gap-1">
+              <div className="mb-1 flex items-center gap-1.5">
+                <FollowButton target={uid} />
                 <button
                   type="button"
                   disabled={opening || me.banned}
@@ -110,7 +115,7 @@ export default function ProfilePage() {
                       setOpening(false);
                     }
                   }}
-                  className="flex items-center gap-1.5 rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-brand-foreground hover:bg-brand-dark disabled:opacity-50"
+                  className="flex items-center gap-1.5 rounded-full border border-brand px-4 py-1.5 text-sm font-semibold text-brand hover:bg-brand-soft disabled:opacity-50"
                 >
                   <MessagesSquare className="size-4" aria-hidden />
                   {t.dm.message}
@@ -127,6 +132,23 @@ export default function ProfilePage() {
           </h1>
           {user.headline && <p className="mt-1 text-[15px]">{user.headline}</p>}
           <p className="mt-1 text-sm text-muted">{sub}</p>
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            {counts && (
+              <>
+                <span className="font-semibold text-brand">
+                  {t.follow.followers(counts.followers)}
+                </span>
+                <span className="text-muted">
+                  {t.follow.followingCount(counts.following)}
+                </span>
+              </>
+            )}
+            {!own && followers.has(uid) && (
+              <span className="rounded-full bg-line/60 px-2 py-0.5 text-xs text-muted">
+                {t.follow.followsYou}
+              </span>
+            )}
+          </p>
         </div>
       </section>
 

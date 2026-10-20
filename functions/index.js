@@ -530,6 +530,15 @@ export const cleanupUser = onDocumentDeleted("users/{uid}", async (event) => {
     db
       .recursiveDelete(db.collection(`users/${uid}/experiences`))
       .catch((err) => logger.error("Deneyim temizleme hatası", err)),
+    // Takipler (takip ettikleri ve takipçileri)
+    Promise.all([
+      db.collection("follows").where("followerId", "==", uid).get(),
+      db.collection("follows").where("targetId", "==", uid).get(),
+    ])
+      .then(([a, b]) =>
+        Promise.all([...a.docs, ...b.docs].map((d) => d.ref.delete())),
+      )
+      .catch((err) => logger.error("Takip temizleme hatası", err)),
   ]);
 });
 
@@ -648,10 +657,19 @@ export const moderateGroupPhoto = onObjectFinalized(
 export const cleanupGroup = onDocumentDeleted(
   "groups/{groupId}",
   async (event) => {
-    await getStorage()
-      .bucket()
-      .deleteFiles({ prefix: `group-photos/${event.params.groupId}/` })
-      .catch((err) => logger.error("Grup fotoğrafı temizleme hatası", err));
+    const id = event.params.groupId;
+    await Promise.all([
+      getStorage()
+        .bucket()
+        .deleteFiles({ prefix: `group-photos/${id}/` })
+        .catch((err) => logger.error("Grup fotoğrafı temizleme hatası", err)),
+      db
+        .collection("follows")
+        .where("targetId", "==", `group:${id}`)
+        .get()
+        .then((s) => Promise.all(s.docs.map((d) => d.ref.delete())))
+        .catch((err) => logger.error("Topluluk takip temizleme hatası", err)),
+    ]);
   },
 );
 
@@ -757,8 +775,19 @@ const notifyGroupMembers = (sub, type) =>
     const g = await db.doc(`groups/${event.params.groupId}`).get();
     if (!g.exists) return;
     const actorId = d.authorId ?? d.createdBy;
-    const members = (g.get("memberIds") ?? [])
-      .filter((u) => u !== actorId)
+    // Üyeler + topluluğu takip edenler (tekrarsız)
+    const followers = await db
+      .collection("follows")
+      .where("targetId", "==", `group:${event.params.groupId}`)
+      .limit(2000)
+      .get();
+    const members = [
+      ...new Set([
+        ...(g.get("memberIds") ?? []),
+        ...followers.docs.map((x) => x.get("followerId")),
+      ]),
+    ]
+      .filter((u) => u && u !== actorId)
       .slice(0, 2000);
     const writer = db.bulkWriter();
     for (const uid of members) {
@@ -958,6 +987,28 @@ export const notifyReply = onDocumentCreated(
       actorName: d.authorName ?? "",
       link: `/post/${event.params.postId}`,
       text: snippet(d.text),
+    });
+  },
+);
+
+/* Takip bildirimi: "X seni takip etmeye başladı" (karşılıklıysa "bağlantı" olur). */
+export const notifyFollow = onDocumentCreated(
+  "follows/{followId}",
+  async (event) => {
+    const d = event.data?.data();
+    if (
+      !d?.targetId ||
+      d.targetId === "stuzync" ||
+      d.targetId.startsWith("group:")
+    )
+      return;
+    const back = await db.doc(`follows/${d.targetId}__${d.followerId}`).get();
+    await notify(d.targetId, `follow__${d.followerId}`, {
+      type: "follow",
+      actorId: d.followerId,
+      actorName: await nameOf(d.followerId),
+      link: `/profile/${d.followerId}`,
+      text: back.exists ? "connection" : "",
     });
   },
 );

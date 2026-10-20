@@ -1134,3 +1134,58 @@ describe("yorum yanıtları", () => {
     );
   });
 });
+
+describe("takip ve topluluk takibi", () => {
+  const f = (follower, target, uni = "adu") => ({
+    followerId: follower,
+    targetId: target,
+    university: uni,
+    createdAt: serverTimestamp(),
+  });
+
+  it("aynı üniversiteden birini ve StuZync'i takip eder; kendini ve başkası adına takip edemez", async () => {
+    await assertSucceeds(
+      setDoc(doc(db(ayse), "follows/ayse__ali"), f("ayse", "ali")),
+    );
+    await assertSucceeds(
+      setDoc(doc(db(ayse), "follows/ayse__stuzync"), f("ayse", "stuzync")),
+    );
+    await assertFails(
+      setDoc(doc(db(ayse), "follows/ayse__ayse"), f("ayse", "ayse")),
+    );
+    await assertFails(
+      setDoc(doc(db(ayse), "follows/ali__ege"), f("ali", "ege")),
+    );
+  });
+
+  it("başka üniversiteden kişi takip edilemez", async () => {
+    await assertFails(
+      setDoc(doc(db(ayse), "follows/ayse__ege"), f("ayse", "ege")),
+    );
+  });
+
+  it("topluluğu takip eden üye olmadan duyuruları okur, mesajları okuyamaz", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const fs = ctx.firestore();
+      await setDoc(doc(fs, "groups/g1/announcements/a1"), {
+        title: "Duyuru",
+        body: "x",
+        authorId: "ali",
+        authorName: "ali",
+        createdAt: new Date(),
+      });
+      await setDoc(doc(fs, "groups/g1/messages/m1"), {
+        authorId: "ali",
+        authorName: "ali",
+        text: "özel",
+        createdAt: new Date(),
+      });
+    });
+    await assertFails(getDoc(doc(db(ayse), "groups/g1/announcements/a1")));
+    await assertSucceeds(
+      setDoc(doc(db(ayse), "follows/ayse__group:g1"), f("ayse", "group:g1")),
+    );
+    await assertSucceeds(getDoc(doc(db(ayse), "groups/g1/announcements/a1")));
+    await assertFails(getDoc(doc(db(ayse), "groups/g1/messages/m1")));
+  });
+});

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useAuth } from "@/contexts/auth-provider";
 import { useI18n } from "@/i18n/provider";
-import { useMyGroups } from "@/hooks/use-my-groups";
+import { useFeedGroups } from "@/hooks/use-my-groups";
 import { useGroupFeed } from "@/hooks/use-group-feed";
 import {
   announcementsQuery,
@@ -24,7 +24,7 @@ export default function AnnouncementsPage() {
   const { profile } = useAuth();
   const { t } = useI18n();
   const a = t.announcements;
-  const { groups, error: groupsError } = useMyGroups(profile);
+  const { groups, error: groupsError } = useFeedGroups(profile);
   const { items, error } = useGroupFeed(
     groups,
     latest10,

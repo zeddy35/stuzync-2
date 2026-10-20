@@ -18,6 +18,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { OfficialBadge } from "@/components/ui/official-badge";
+import { FollowButton } from "@/components/follow-button";
+import { OFFICIAL_ID } from "@/lib/follows";
 import { LogoMark } from "@/components/logo";
 import { useAuth } from "@/contexts/auth-provider";
 import Link from "next/link";
@@ -170,6 +172,12 @@ export function PostCard({
                 ? { official: true }
                 : { uid: post.authorId })}
             />
+            {(post.asOfficial || !mine) && (
+              <FollowButton
+                target={post.asOfficial ? OFFICIAL_ID : post.authorId}
+                variant="link"
+              />
+            )}
           </p>
           {post.asOfficial ? (
             <p className="truncate text-xs text-muted">{f.officialAccount}</p>

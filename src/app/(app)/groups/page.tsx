@@ -15,6 +15,7 @@ import { authErrorMessage } from "@/lib/auth-errors";
 import { useI18n } from "@/i18n/provider";
 import type { Group } from "@/lib/types";
 import { GroupCard } from "@/components/groups/group-card";
+import { FollowButton } from "@/components/follow-button";
 import { CreateGroupForm } from "@/components/groups/create-group-form";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
@@ -136,14 +137,20 @@ export default function GroupsPage() {
                 key={grp.id}
                 group={grp}
                 action={
-                  <Button
-                    variant="secondary"
-                    className="h-9 px-4"
-                    disabled={joining === grp.id}
-                    onClick={() => onJoin(grp.id)}
-                  >
-                    {joining === grp.id ? g.joining : g.join}
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <FollowButton
+                      target={`group:${grp.id}`}
+                      className="px-3 py-1 text-xs"
+                    />
+                    <Button
+                      variant="secondary"
+                      className="h-8 px-3 text-sm"
+                      disabled={joining === grp.id}
+                      onClick={() => onJoin(grp.id)}
+                    >
+                      {joining === grp.id ? g.joining : g.join}
+                    </Button>
+                  </div>
                 }
               />
             ))

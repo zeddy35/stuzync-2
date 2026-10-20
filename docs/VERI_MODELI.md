@@ -10,6 +10,7 @@
 | `groups/{groupId}/events/{id}` | Kampüs etkinliği (ad, tarih, yer, katılımcılar) | Sadece grup üyeleri | Sahip oluşturur; üyeler sadece kendini katılımcı ekler/çıkarır |
 | `groups/{groupId}/channels/{id}` | Topluluk içindeki alt grup (kanal): ad, açıklama, fotoğraf, "sadece yöneticiler yazar" ayarı. Mesajları `channels/{id}/messages` altında | Grup üyeleri | Kurucu ve grup yöneticileri |
 | `users/{uid}/notifications/{id}` | Bildirim (beğeni, yorum, duyuru, etkinlik, yöneticilik). İçerik değil, kısa özet | Sadece kendisi | **Sadece Cloud Functions**; kişi okundu yapar ya da siler |
+| `follows/{takipçi__hedef}` | Takip: hedef bir kişi (uid), resmi hesap (`stuzync`) ya da topluluk (`group:{id}`). Karşılıklı takip = "bağlantı". Topluluk takipçisi üye olmadan duyuru ve etkinlikleri okur | Aynı üniversite | Takip eden kendi adına oluşturur ve siler |
 | `conversations/{a_b}` | Birebir mesajlaşma (DM): üyeler, son mesaj özeti, okundu zamanları. Mesajlar `messages` alt koleksiyonunda | **Sadece iki taraf** (moderatör ve yönetici dahil kimse okuyamaz) | Sadece iki taraf |
 | `clientErrors/{id}` | Hata takibi: tarayıcı hata mesajı, iz, sayfa yolu (içerik yok) | Sadece yönetici | Giriş yapmış herkes (kendi adına) |
 | `posts/{id}` | Kampüs akışı gönderisi (metin, beğenenler, yorum sayısı) | Aynı üniversitedeki doğrulanmış öğrenciler | Herkes kendi adına; beğenide sadece kendini ekler/çıkarır |

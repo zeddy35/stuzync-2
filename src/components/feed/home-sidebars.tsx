@@ -29,6 +29,8 @@ import type {
 } from "@/lib/types";
 import { Avatar } from "@/components/ui/avatar";
 import { GroupAvatar } from "@/components/groups/group-avatar";
+import { useFollowCounts } from "@/lib/follows";
+import { useFeedGroups } from "@/hooks/use-my-groups";
 import { OfficialBadge } from "@/components/ui/official-badge";
 
 const card = "rounded-2xl border border-line bg-surface";
@@ -42,6 +44,7 @@ export function ProfileCard({
   profile: UserProfile;
   groups: Group[] | null;
 }) {
+  const counts = useFollowCounts(profile.uid, profile.university);
   const { t } = useI18n();
   const h = t.feed.home;
   const sub = [
@@ -97,6 +100,15 @@ export function ProfileCard({
             </Link>
           )}
         </div>
+        {counts && (
+          <Link
+            href={`/profile/${profile.uid}`}
+            className="flex items-center justify-between border-t border-line px-3 py-2 text-xs hover:bg-line/30"
+          >
+            <span className="text-muted">{t.follow.followersLabel}</span>
+            <span className="font-semibold text-brand">{counts.followers}</span>
+          </Link>
+        )}
         <Link
           href="/groups"
           className="flex items-center justify-between border-t border-line px-3 py-2 text-xs hover:bg-line/30"
@@ -186,11 +198,12 @@ function SideCard({
 
 export function DiscoverColumn({
   profile,
-  groups,
 }: {
   profile: UserProfile;
-  groups: Group[] | null;
+  /** Kullanılmıyor: üye olunan + takip edilen topluluklar içeride hesaplanır */
+  groups?: Group[] | null;
 }) {
+  const { groups } = useFeedGroups(profile);
   const { t, locale } = useI18n();
   const h = t.feed.home;
   const names = useMemo(

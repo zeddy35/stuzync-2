@@ -3,7 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Sparkles, Users } from "lucide-react";
-import { onSnapshot } from "firebase/firestore";
+import {
+  collection,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  where,
+  type DocumentData,
+  type Query,
+} from "firebase/firestore";
+import { firestore } from "@/lib/firebase/client";
+import { OFFICIAL_ID, useFollow } from "@/lib/follows";
+import { cn } from "@/lib/cn";
 import { useAuth } from "@/contexts/auth-provider";
 import { useI18n } from "@/i18n/provider";
 import { authErrorMessage } from "@/lib/auth-errors";
@@ -35,12 +47,84 @@ export default function FeedPage() {
     );
   }, [profile]);
 
+  // "Takip ettiklerin": takip edilen kişilerin (ilk 30) ve StuZync'in resmi gönderileri
+  const [tab, setTab] = useState<"all" | "following">("all");
+  const { following } = useFollow();
+  const [followPosts, setFollowPosts] = useState<Post[] | null>(null);
+  const followKey = [...following].sort().join(",");
+  useEffect(() => {
+    if (!profile || tab !== "following") return;
+    const db = firestore();
+    const base = [
+      where("university", "==", profile.university),
+      where("hidden", "==", false),
+    ];
+    const authors = [...following]
+      .filter((x) => x !== OFFICIAL_ID)
+      .slice(0, 30);
+    const parts: Record<string, Post[]> = {};
+    let pending = 0;
+    const merge = () =>
+      setFollowPosts(
+        Object.values(parts)
+          .flat()
+          .filter((p, i, a) => a.findIndex((x) => x.id === p.id) === i)
+          .sort(
+            (a, b) =>
+              (b.createdAt?.toMillis() ?? Date.now()) -
+              (a.createdAt?.toMillis() ?? Date.now()),
+          ),
+      );
+    const unsubs: (() => void)[] = [];
+    const listen = (key: string, q: Query<DocumentData>) => {
+      pending++;
+      unsubs.push(
+        onSnapshot(
+          q,
+          (snap) => {
+            parts[key] = snap.docs.map(toPost);
+            merge();
+          },
+          () => {
+            parts[key] = [];
+            merge();
+          },
+        ),
+      );
+    };
+    if (authors.length)
+      listen(
+        "people",
+        query(
+          collection(db, "posts"),
+          ...base,
+          where("authorId", "in", authors),
+          orderBy("createdAt", "desc"),
+          limit(50),
+        ),
+      );
+    if (following.has(OFFICIAL_ID))
+      listen(
+        "official",
+        query(
+          collection(db, "posts"),
+          ...base,
+          where("asOfficial", "==", true),
+          orderBy("createdAt", "desc"),
+          limit(20),
+        ),
+      );
+    if (!pending) setFollowPosts([]);
+    return () => unsubs.forEach((u) => u());
+  }, [profile, tab, followKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Sabitlenmiş gönderiler en üstte; akışta ikinci kez görünmez.
   const ordered = useMemo(() => {
+    if (tab === "following") return followPosts;
     if (posts === null) return null;
     const ids = new Set(pinned.map((p) => p.id));
     return [...pinned, ...posts.filter((p) => !ids.has(p.id))];
-  }, [posts, pinned]);
+  }, [posts, pinned, tab, followPosts]);
 
   useEffect(() => {
     if (!profile) return;
@@ -66,10 +150,34 @@ export default function FeedPage() {
 
       <Composer ref={composer} profile={profile} />
 
+      <div role="tablist" className="mt-4 flex gap-1 border-b border-line">
+        {(["all", "following"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+            className={cn(
+              "-mb-px border-b-2 px-3 py-2 text-sm font-semibold transition-colors",
+              tab === k
+                ? "border-brand text-brand"
+                : "border-transparent text-muted hover:text-foreground",
+            )}
+          >
+            {k === "all" ? t.follow.tabAll : t.follow.tabFollowing}
+          </button>
+        ))}
+      </div>
+
       <div className="mt-4 flex flex-col gap-3">
         {error && <Alert>{error}</Alert>}
         {ordered === null ? (
           <p className="text-sm text-muted">{t.common.loading}</p>
+        ) : ordered.length === 0 && tab === "following" ? (
+          <p className="rounded-2xl border border-dashed border-line bg-surface px-6 py-8 text-center text-sm text-muted">
+            {t.follow.emptyFollowing}
+          </p>
         ) : ordered.length === 0 ? (
           <div className="flex flex-col items-center rounded-2xl border border-dashed border-line bg-surface px-6 py-10 text-center">
             <span className="grid size-12 place-items-center rounded-2xl bg-brand-soft">

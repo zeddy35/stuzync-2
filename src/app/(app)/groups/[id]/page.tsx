@@ -21,6 +21,8 @@ import { useI18n } from "@/i18n/provider";
 import type { Group } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/components/groups/chat-panel";
+import { FollowButton } from "@/components/follow-button";
+import { useFollow, useFollowCounts } from "@/lib/follows";
 import { GroupAvatar } from "@/components/groups/group-avatar";
 import { MembersPanel } from "@/components/groups/members-panel";
 import { FilesPanel } from "@/components/groups/files-panel";
@@ -50,6 +52,9 @@ export default function GroupPage() {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("messages");
 
+  const { following } = useFollow();
+  const followsGroup = following.has(`group:${id}`);
+  const groupCounts = useFollowCounts(`group:${id}`, profile?.university);
   const isMember = Boolean(
     group && profile && group.memberIds.includes(profile.uid),
   );
@@ -141,6 +146,9 @@ export default function GroupPage() {
           <p className="text-xs text-muted">
             {t.groups.type[group.type]} ·{" "}
             {t.groups.members(group.memberIds.length)}
+            {groupCounts
+              ? ` · ${t.follow.followers(groupCounts.followers)}`
+              : ""}
             {myRole && ` · ${myRole}`}
           </p>
           {group.description && (
@@ -168,13 +176,45 @@ export default function GroupPage() {
         </div>
       )}
 
-      {!isMember || !profile ? (
+      {(!isMember || !profile) && !followsGroup ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
           <p className="max-w-sm text-sm text-muted">{c.joinToSee}</p>
-          <Button onClick={onJoin} disabled={busy} className="h-9 px-4">
-            {busy ? t.groups.joining : c.joinGroup}
-          </Button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button onClick={onJoin} disabled={busy} className="h-9 px-4">
+              {busy ? t.groups.joining : c.joinGroup}
+            </Button>
+            <FollowButton target={`group:${group.id}`} />
+          </div>
+          <p className="max-w-sm text-xs text-muted">{t.follow.groupHint}</p>
         </div>
+      ) : !isMember || !profile ? (
+        // Takipçi: üye olmadan sadece duyuru ve etkinlikleri görür
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-brand-soft/40 px-3 py-2 text-xs sm:px-4">
+            <span className="text-muted">{t.follow.followerView}</span>
+            <div className="flex items-center gap-2">
+              <FollowButton
+                target={`group:${group.id}`}
+                className="px-3 py-1 text-xs"
+              />
+              <Button
+                onClick={onJoin}
+                disabled={busy}
+                className="h-8 px-3 text-xs"
+              >
+                {busy ? t.groups.joining : c.joinGroup}
+              </Button>
+            </div>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background/60 px-3 sm:px-4">
+            {profile && (
+              <>
+                <AnnouncementsPanel group={group} profile={profile} />
+                <EventsPanel group={group} profile={profile} />
+              </>
+            )}
+          </div>
+        </>
       ) : (
         <>
           <div

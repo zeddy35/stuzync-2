@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useAuth } from "@/contexts/auth-provider";
 import { useI18n } from "@/i18n/provider";
-import { useMyGroups } from "@/hooks/use-my-groups";
+import { useFeedGroups } from "@/hooks/use-my-groups";
 import { useGroupFeed } from "@/hooks/use-group-feed";
 import { toCampusEvent, upcomingEventsQuery } from "@/lib/announcements";
 import { authErrorMessage } from "@/lib/auth-errors";
@@ -19,7 +19,7 @@ export default function EventsPage() {
   const { profile } = useAuth();
   const { t } = useI18n();
   const e = t.events;
-  const { groups, error: groupsError } = useMyGroups(profile);
+  const { groups, error: groupsError } = useFeedGroups(profile);
   const { items, error } = useGroupFeed(
     groups,
     upcoming20,
