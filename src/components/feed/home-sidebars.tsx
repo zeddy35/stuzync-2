@@ -52,13 +52,13 @@ export function ProfileCard({
     .join(" · ");
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2.5">
       <section className={`${card} overflow-hidden`}>
         {/* Kapak şeridi: marka turkuazı, amber sadece ince vurgu */}
-        <div className="relative h-16 bg-gradient-to-br from-brand to-brand-dark">
+        <div className="relative h-12 bg-gradient-to-br from-brand to-brand-dark">
           <span className="absolute inset-x-0 bottom-0 h-1 bg-accent" />
         </div>
-        <div className="relative z-10 -mt-9 flex flex-col items-center px-4 pb-4 text-center">
+        <div className="relative z-10 -mt-7 flex flex-col items-center px-3 pb-3 text-center">
           <Link
             href={`/profile/${profile.uid}`}
             className="rounded-full ring-4 ring-surface"
@@ -66,12 +66,12 @@ export function ProfileCard({
             <Avatar
               name={profile.displayName}
               src={profile.photoURL ?? null}
-              className="size-[72px] text-xl"
+              className="size-14 text-base"
             />
           </Link>
           <Link
             href={`/profile/${profile.uid}`}
-            className="mt-2 font-semibold hover:underline"
+            className="mt-1.5 text-sm font-semibold hover:underline"
           >
             {profile.displayName}
           </Link>
@@ -90,7 +90,7 @@ export function ProfileCard({
           {!profile.photoURL && (
             <Link
               href="/settings"
-              className="mt-3 flex items-center gap-1.5 rounded-full border border-brand px-3 py-1 text-xs font-semibold text-brand hover:bg-brand-soft"
+              className="mt-2 flex items-center gap-1.5 rounded-full border border-brand px-2.5 py-0.5 text-xs font-semibold text-brand hover:bg-brand-soft"
             >
               <Camera className="size-3.5" aria-hidden />
               {h.addPhoto}
@@ -99,7 +99,7 @@ export function ProfileCard({
         </div>
         <Link
           href="/groups"
-          className="flex items-center justify-between border-t border-line px-4 py-3 text-xs hover:bg-line/30"
+          className="flex items-center justify-between border-t border-line px-3 py-2 text-xs hover:bg-line/30"
         >
           <span className="text-muted">{h.myGroups}</span>
           <span className="font-semibold text-brand">
@@ -108,7 +108,7 @@ export function ProfileCard({
         </Link>
         <Link
           href="/settings"
-          className="block border-t border-line px-4 py-3 text-xs font-semibold hover:bg-line/30"
+          className="block border-t border-line px-3 py-2 text-xs font-semibold hover:bg-line/30"
         >
           {h.editProfile}
         </Link>
@@ -120,11 +120,11 @@ export function ProfileCard({
             {h.myGroups}
           </p>
           <ul className="flex flex-col">
-            {groups.slice(0, 6).map((g) => (
+            {groups.slice(0, 5).map((g) => (
               <li key={g.id}>
                 <Link
                   href={`/groups/${g.id}`}
-                  className="flex items-center gap-2 rounded-lg px-1 py-1.5 text-sm hover:bg-line/40"
+                  className="flex items-center gap-2 rounded-lg px-1 py-1 text-[13px] hover:bg-line/40"
                 >
                   <GroupAvatar
                     src={g.photoURL}
@@ -165,16 +165,16 @@ function SideCard({
 }) {
   const { t } = useI18n();
   return (
-    <section className={`${card} p-4`}>
+    <section className={`${card} p-3.5`}>
       <h2 className="flex items-center gap-2 text-sm font-semibold">
         <Icon className="size-4 text-brand" />
         {title}
       </h2>
-      <div className="mt-3">{children}</div>
+      <div className="mt-2.5">{children}</div>
       {href && (
         <Link
           href={href}
-          className="mt-3 flex items-center gap-0.5 text-xs font-semibold text-muted hover:text-brand"
+          className="mt-2.5 flex items-center gap-0.5 text-xs font-semibold text-muted hover:text-brand"
         >
           {t.feed.home.seeAll}
           <ChevronRight className="size-3.5" aria-hidden />
@@ -219,7 +219,7 @@ export function DiscoverColumn({
   );
   const suggestions = (all ?? [])
     .filter((g) => !g.memberIds.includes(profile.uid))
-    .slice(0, 4);
+    .slice(0, 3);
 
   const day = new Intl.DateTimeFormat(locale, { day: "numeric" });
   const month = new Intl.DateTimeFormat(locale, { month: "short" });
@@ -230,10 +230,10 @@ export function DiscoverColumn({
   });
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2.5">
       <SideCard icon={CalendarDays} title={h.upcoming} href="/events">
         {events && events.length > 0 ? (
-          <ul className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-2.5">
             {events.slice(0, 3).map((e) => {
               const d = e.startsAt.toDate();
               return (
@@ -275,7 +275,7 @@ export function DiscoverColumn({
 
       <SideCard icon={Megaphone} title={h.latest} href="/announcements">
         {anns && anns.length > 0 ? (
-          <ul className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-2.5">
             {anns.slice(0, 3).map((a) => (
               <li key={`${a.groupId}/${a.id}`}>
                 <Link href={`/groups/${a.groupId}`} className="group block">
@@ -302,9 +302,9 @@ export function DiscoverColumn({
 
       <SideCard icon={Users} title={h.suggested} href="/groups">
         {suggestions.length > 0 ? (
-          <ul className="flex flex-col gap-3">
+          <ul className="flex flex-col gap-2.5">
             {suggestions.map((g) => (
-              <li key={g.id} className="flex items-center gap-3">
+              <li key={g.id} className="flex items-center gap-2.5">
                 <GroupAvatar
                   src={g.photoURL}
                   kind={g.type}

@@ -9,6 +9,7 @@ import { useAuth } from "@/contexts/auth-provider";
 import { useI18n } from "@/i18n/provider";
 import { firestore } from "@/lib/firebase/client";
 import { openConversation } from "@/lib/dm";
+import { useMessagingDock } from "@/components/messaging/messaging-dock";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { universityName } from "@/lib/edu";
 import { userPostsQuery } from "@/lib/experiences";
@@ -31,6 +32,7 @@ export default function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const router = useRouter();
+  const { openChat } = useMessagingDock();
 
   useEffect(
     () =>
@@ -100,9 +102,9 @@ export default function ProfilePage() {
                   onClick={async () => {
                     setOpening(true);
                     try {
-                      router.push(
-                        `/messages/${await openConversation(me, uid)}`,
-                      );
+                      const convId = await openConversation(me, uid);
+                      if (openChat(convId)) setOpening(false);
+                      else router.push(`/messages/${convId}`);
                     } catch (err) {
                       setError(authErrorMessage(err, t));
                       setOpening(false);

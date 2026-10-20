@@ -1,19 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { Lock, MessagesSquare } from "lucide-react";
 import { useAuth } from "@/contexts/auth-provider";
 import { useI18n } from "@/i18n/provider";
-import {
-  isUnread,
-  otherMember,
-  useConversations,
-  type Conversation,
-} from "@/lib/dm";
-import { relativeTime } from "@/lib/relative-time";
-import { useUserMeta } from "@/lib/user-photos";
-import { Avatar } from "@/components/ui/avatar";
-import { cn } from "@/lib/cn";
+import { useConversations } from "@/lib/dm";
+import { ConversationRow } from "@/components/messaging/conversation-row";
 
 export default function MessagesPage() {
   const { profile } = useAuth();
@@ -48,58 +39,5 @@ export default function MessagesPage() {
         )}
       </div>
     </div>
-  );
-}
-
-function ConversationRow({ c, me }: { c: Conversation; me: string }) {
-  const { t, locale } = useI18n();
-  const other = otherMember(c, me);
-  const meta = useUserMeta(other);
-  const unread = isUnread(c, me);
-  const name = meta.displayName ?? "…";
-  return (
-    <li>
-      <Link
-        href={`/messages/${c.id}`}
-        className={cn(
-          "flex items-center gap-3 px-4 py-3 transition-colors hover:bg-line/30",
-          unread && "bg-brand-soft/40",
-        )}
-      >
-        <Avatar name={name} src={meta.photoURL} className="size-11" />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <p
-              className={cn(
-                "truncate text-sm",
-                unread ? "font-bold" : "font-semibold",
-              )}
-            >
-              {name}
-            </p>
-            <span className="shrink-0 text-xs text-muted">
-              {c.lastAt
-                ? relativeTime(c.lastAt.toDate(), locale, t.feed.justNow)
-                : ""}
-            </span>
-          </div>
-          <p
-            className={cn(
-              "truncate text-sm",
-              unread ? "text-foreground" : "text-muted",
-            )}
-          >
-            {c.lastSender === me && `${t.dm.you}: `}
-            {c.lastText}
-          </p>
-        </div>
-        {unread && (
-          <span
-            className="size-2.5 shrink-0 rounded-full bg-brand"
-            aria-label={t.dm.unread}
-          />
-        )}
-      </Link>
-    </li>
   );
 }
