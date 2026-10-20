@@ -14,6 +14,8 @@ const tr = {
     homeAria: "StuZync ana sayfa",
     offline:
       "Bağlantı yok. Yaptığın değişiklikler bağlantı gelince gönderilecek.",
+    privacy: "KVKK ve Gizlilik",
+    terms: "Kullanım Koşulları",
     tubitak:
       "Bu proje TÜBİTAK 2209-A Üniversite Öğrencileri Araştırma Projeleri Destekleme Programı kapsamında desteklenmektedir.",
   },
@@ -23,6 +25,8 @@ const tr = {
     groups: "Gruplar",
     moderation: "Moderasyon",
     admin: "Yönetim",
+    notifications: "Bildirimler",
+    search: "Ara",
     announcements: "Duyurular",
     events: "Etkinlikler",
     settings: "Ayarlar",
@@ -95,6 +99,12 @@ const tr = {
       consentStrong: "anonim kullanım verilerimin",
       consentAfter:
         "(mesaj içeriği hariç) araştırma amacıyla kullanılmasını kabul ediyorum. İsteğe bağlıdır.",
+      termsLink: "Kullanım Koşulları",
+      termsAnd: "ve",
+      privacyLink: "KVKK Aydınlatma Metni",
+      termsAfter: "'ni okudum, kabul ediyorum.",
+      errTerms:
+        "Devam etmek için kullanım koşullarını ve aydınlatma metnini kabul etmelisin.",
       safetyNotice:
         "Topluluk güvenliği için gönderiler, yorumlar, adlar, duyurular ve görseller otomatik olarak (yapay zeka ile) taranır. Özel grup mesajları taranmaz.",
       submit: "Kayıt ol",
@@ -498,6 +508,30 @@ const tr = {
     errMax: (n: number) => `En fazla ${n} deneyim ekleyebilirsin.`,
     hint: "Kulüp, topluluk, takım ya da staj deneyimlerin profilinde görünür.",
   },
+  notifications: {
+    title: "Bildirimler",
+    empty: "Henüz bildirim yok. Paylaşım yaptıkça burada haberler belirecek 🔔",
+    markAll: "Tümünü okundu yap",
+    remove: "Kaldır",
+    like: (name: string) => `${name} gönderini beğendi`,
+    comment: (name: string) => `${name} gönderine yorum yaptı`,
+    announcement: (group: string) => `${group} grubunda yeni duyuru`,
+    event: (group: string) => `${group} grubunda yeni etkinlik`,
+    groupAdmin: (group: string) => `${group} grubunda yönetici yapıldın 🛡️`,
+  },
+  post: {
+    notFound: "Bu gönderi bulunamadı ya da kaldırılmış.",
+    back: "Ana sayfaya dön",
+  },
+  search: {
+    title: "Ara",
+    placeholder: "Kişi, grup ya da gönderi ara",
+    people: "Kişiler",
+    groups: "Gruplar",
+    posts: "Gönderiler",
+    hint: "En az 2 harf yaz.",
+    none: "Sonuç bulunamadı.",
+  },
   settings: {
     title: "Ayarlar",
     photo: {
@@ -560,6 +594,8 @@ const en: Dictionary = {
     logout: "Log out",
     homeAria: "StuZync home",
     offline: "You're offline. Your changes will be sent when you reconnect.",
+    privacy: "Privacy",
+    terms: "Terms",
     tubitak:
       "This project is supported by TÜBİTAK 2209-A Research Projects Support Programme for Undergraduate Students.",
   },
@@ -569,6 +605,8 @@ const en: Dictionary = {
     groups: "Groups",
     moderation: "Moderation",
     admin: "Admin",
+    notifications: "Notifications",
+    search: "Search",
     announcements: "Announcements",
     events: "Events",
     settings: "Settings",
@@ -641,6 +679,11 @@ const en: Dictionary = {
       consentStrong: "anonymous usage data",
       consentAfter:
         "about how I use the platform (excluding message content) may be used in a TÜBİTAK-supported pilot study. Optional.",
+      termsLink: "Terms of Use",
+      termsAnd: "and",
+      privacyLink: "Privacy Notice",
+      termsAfter: ": I have read and accept them.",
+      errTerms: "Please accept the terms and privacy notice to continue.",
       safetyNotice:
         "For community safety, posts, comments, names, announcements and images are automatically scanned (with AI). Private group messages are not scanned.",
       submit: "Sign up",
@@ -1040,6 +1083,31 @@ const en: Dictionary = {
     errDates: "End date can't be before the start date.",
     errMax: (n: number) => `You can add up to ${n} experiences.`,
     hint: "Club, community, team or internship experience shows on your profile.",
+  },
+  notifications: {
+    title: "Notifications",
+    empty:
+      "No notifications yet. Activity on your posts and groups will show up here 🔔",
+    markAll: "Mark all as read",
+    remove: "Remove",
+    like: (name: string) => `${name} liked your post`,
+    comment: (name: string) => `${name} commented on your post`,
+    announcement: (group: string) => `New announcement in ${group}`,
+    event: (group: string) => `New event in ${group}`,
+    groupAdmin: (group: string) => `You were made an admin of ${group} 🛡️`,
+  },
+  post: {
+    notFound: "This post doesn't exist or was removed.",
+    back: "Back to home",
+  },
+  search: {
+    title: "Search",
+    placeholder: "Search people, groups or posts",
+    people: "People",
+    groups: "Groups",
+    posts: "Posts",
+    hint: "Type at least 2 letters.",
+    none: "No results.",
   },
   settings: {
     title: "Settings",

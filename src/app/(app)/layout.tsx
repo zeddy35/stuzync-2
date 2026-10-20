@@ -4,17 +4,20 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Bell,
   CalendarDays,
   Gauge,
   House,
   LayoutDashboard,
   LogOut,
   Megaphone,
+  Search,
   Settings,
   ShieldCheck,
   Users,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-provider";
+import { useNotifications } from "@/lib/notifications";
 import { useI18n } from "@/i18n/provider";
 import { logResearchEvent } from "@/lib/research";
 import { cn } from "@/lib/cn";
@@ -33,6 +36,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     useAuth();
   const { t } = useI18n();
   const sessionLogged = useRef(false);
+  const { unread } = useNotifications(
+    user?.emailVerified ? user.uid : undefined,
+  );
 
   useEffect(() => {
     if (loading) return;
@@ -93,6 +99,37 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               className="mr-2 hidden text-sm text-muted hover:text-brand lg:inline"
             >
               {profile?.displayName ?? user.email}
+            </Link>
+            <Link
+              href="/search"
+              aria-label={t.nav.search}
+              title={t.nav.search}
+              className={cn(
+                "grid size-9 place-items-center rounded-lg transition-colors",
+                isActive("/search")
+                  ? "bg-brand-soft text-brand"
+                  : "text-muted hover:bg-line/40 hover:text-foreground",
+              )}
+            >
+              <Search className="size-4" aria-hidden />
+            </Link>
+            <Link
+              href="/notifications"
+              aria-label={`${t.nav.notifications}${unread ? ` (${unread})` : ""}`}
+              title={t.nav.notifications}
+              className={cn(
+                "relative grid size-9 place-items-center rounded-lg transition-colors",
+                isActive("/notifications")
+                  ? "bg-brand-soft text-brand"
+                  : "text-muted hover:bg-line/40 hover:text-foreground",
+              )}
+            >
+              <Bell className="size-4" aria-hidden />
+              {unread > 0 && (
+                <span className="absolute right-0.5 top-0.5 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold leading-4 text-white">
+                  {unread > 9 ? "9+" : unread}
+                </span>
+              )}
             </Link>
             {isAdmin && (
               <Link

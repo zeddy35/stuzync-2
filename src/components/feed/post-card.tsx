@@ -45,10 +45,13 @@ export function PostCard({
   post,
   profile,
   onError,
+  defaultOpen = false,
 }: {
   post: Post;
   profile: UserProfile;
   onError: (msg: string) => void;
+  /** Yorumlar açık başlasın (tek gönderi sayfası) */
+  defaultOpen?: boolean;
 }) {
   const { t, locale } = useI18n();
   const f = t.feed;
@@ -57,7 +60,7 @@ export function PostCard({
   const { isAdmin } = useAuth();
   const authorMeta = useUserMeta(post.authorId);
   const date = post.createdAt?.toDate();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);

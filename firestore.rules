@@ -116,8 +116,12 @@ service cloud.firestore {
         && clean(request.resource.data.displayName)
         && request.resource.data.researchConsent is bool
         && request.resource.data.createdAt == request.time
+        && (!('termsVersion' in request.resource.data)
+            || (request.resource.data.termsVersion is string
+                && request.resource.data.termsAcceptedAt == request.time))
         && request.resource.data.keys().hasOnly(
-             ['uid', 'displayName', 'email', 'university', 'researchConsent', 'createdAt']);
+             ['uid', 'displayName', 'email', 'university', 'researchConsent', 'createdAt',
+              'termsVersion', 'termsAcceptedAt']);
 
       // Öğrenci: ad, bölüm, sınıf, araştırma onayı. E-posta, üniversite, kayıt tarihi ve
       // "banned" alanı öğrenci tarafından değiştirilemez.
@@ -166,6 +170,17 @@ service cloud.firestore {
 
       // KVKK: öğrenci kendi profilini (hesabını) silebilir.
       allow delete: if signedIn() && request.auth.uid == uid;
+
+      // ---------- users/{uid}/notifications/{id} ----------
+      // Sadece Cloud Functions yazar. Kişi kendi bildirimlerini okur, okundu yapar, siler.
+      match /notifications/{notificationId} {
+        allow read, delete: if signedIn() && request.auth.uid == uid;
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read == true;
+        allow create: if false;
+      }
 
       // ---------- users/{uid}/experiences/{expId} ----------
       // Topluluk / görev deneyimleri (LinkedIn tarzı). Aynı üniversite görür, sadece sahibi yazar.

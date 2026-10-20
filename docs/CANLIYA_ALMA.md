@@ -90,3 +90,24 @@ npm run export:events
 ```
 
 Servis hesabı anahtarı: Firebase Console > Project settings > Service accounts > Generate new private key. **Bu dosyayı asla GitHub'a koyma** (`.gitignore` engelliyor).
+
+## 7. Güvenlik sıkılaştırma (pilottan önce)
+
+### App Check (bot ve betik saldırılarına karşı)
+1. Google Cloud Console > **reCAPTCHA** > anahtar oluştur (Website, alan adı: Vercel adresi ve stuzync.app):
+   https://console.cloud.google.com/security/recaptcha?project=stuzync-2
+2. Firebase Console > **App Check** > web uygulamasını seç > reCAPTCHA Enterprise > site anahtarını gir:
+   https://console.firebase.google.com/project/stuzync-2/appcheck
+3. Vercel > Settings > Environment Variables: `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` = site anahtarı, sonra yeniden deploy.
+4. App Check > APIs sekmesinde birkaç gün **izleme** modunda bekle (doğrulanmış istek oranı %95+ olmalı), sonra Firestore, Storage ve Authentication için **Enforce** et.
+
+### Firestore yedekleme
+Firestore > **Disaster recovery** > günlük yedek (7 gün saklama) aç:
+https://console.firebase.google.com/project/stuzync-2/firestore/databases/-default-/disaster-recovery
+
+### Türkçe doğrulama e-postası
+Authentication > **Templates** > Email address verification > dili **Türkçe** yap, gönderen adını "StuZync" yap. Kendi alan adı alındığında "Customize domain" ile `noreply@stuzync.app` üzerinden gönder (spam'e düşmeyi azaltır):
+https://console.firebase.google.com/project/stuzync-2/authentication/emails
+
+### Hukuki metinler
+`/privacy` (KVKK aydınlatma) ve `/terms` (kullanım koşulları) sayfaları hazır. İletişim e-postası ve veri sorumlusu bilgisi `src/lib/legal.ts` içinde. **Pilot öncesi danışman hoca ve etik kurul tarafından gözden geçirilmeli** (hukuki danışmanlık yerine geçmez).

@@ -11,6 +11,7 @@ import {
 } from "firebase/auth";
 import { doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { firebaseAuth, firestore } from "@/lib/firebase/client";
+import { LEGAL } from "@/lib/legal";
 import {
   isEduTrEmail,
   universityKeyFromEmail,
@@ -33,6 +34,7 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [consent, setConsent] = useState(false);
+  const [terms, setTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -48,6 +50,7 @@ export default function RegisterPage() {
     if (!checkText(name).ok) return setError(t.moderation.blocked);
     if (!emailValid) return setError(s.errEmail);
     if (password.length < 8) return setError(s.errPassword);
+    if (!terms) return setError(s.errTerms);
 
     setSubmitting(true);
     try {
@@ -68,6 +71,8 @@ export default function RegisterPage() {
         email: normalizedEmail,
         university: universityKeyFromEmail(normalizedEmail),
         researchConsent: consent,
+        termsVersion: LEGAL.version,
+        termsAcceptedAt: serverTimestamp(),
         createdAt: serverTimestamp(),
       });
 
@@ -131,6 +136,34 @@ export default function RegisterPage() {
             {s.consentBefore}{" "}
             <strong className="text-foreground">{s.consentStrong}</strong>{" "}
             {s.consentAfter}
+          </span>
+        </label>
+
+        <label className="flex items-start gap-3 rounded-xl border border-line p-3 text-sm">
+          <input
+            type="checkbox"
+            required
+            className="mt-0.5 size-4 accent-[var(--brand)]"
+            checked={terms}
+            onChange={(e) => setTerms(e.target.checked)}
+          />
+          <span className="text-muted">
+            <Link
+              href="/terms"
+              target="_blank"
+              className="font-medium text-brand underline"
+            >
+              {s.termsLink}
+            </Link>{" "}
+            {s.termsAnd}{" "}
+            <Link
+              href="/privacy"
+              target="_blank"
+              className="font-medium text-brand underline"
+            >
+              {s.privacyLink}
+            </Link>
+            {s.termsAfter}
           </span>
         </label>
 

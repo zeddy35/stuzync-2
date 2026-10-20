@@ -9,7 +9,8 @@ const isDev = process.env.NODE_ENV !== "production";
  */
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  // reCAPTCHA Enterprise (App Check) için Google alan adları
+  `script-src 'self' 'unsafe-inline' https://www.google.com https://www.gstatic.com${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: https://firebasestorage.googleapis.com${isDev ? " http://127.0.0.1:*" : ""}`,
   "font-src 'self' data:",
@@ -23,7 +24,7 @@ const csp = [
   ]
     .filter(Boolean)
     .join(" "),
-  "frame-src 'self' https://*.firebaseapp.com",
+  "frame-src 'self' https://*.firebaseapp.com https://www.google.com https://recaptcha.google.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

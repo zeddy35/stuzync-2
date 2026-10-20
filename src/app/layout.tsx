@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   title: "StuZync",
   description:
     "Üniversite öğrencileri için ders grupları, topluluklar, duyurular ve paylaşımlar tek platformda.",
+  appleWebApp: { capable: true, title: "StuZync", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

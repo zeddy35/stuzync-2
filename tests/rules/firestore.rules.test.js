@@ -958,3 +958,56 @@ describe("resmi StuZync hesabı ve isim taklidi", () => {
     );
   });
 });
+
+describe("bildirimler", () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "users/ali/notifications/n1"), {
+        type: "like",
+        actorId: "ayse",
+        actorName: "ayse",
+        link: "/post/x",
+        text: "",
+        read: false,
+        createdAt: new Date(),
+      }),
+    );
+  });
+
+  it("kendi bildirimini okur ve okundu yapar; başkası okuyamaz", async () => {
+    await assertSucceeds(getDoc(doc(db(ali), "users/ali/notifications/n1")));
+    await assertSucceeds(
+      updateDoc(doc(db(ali), "users/ali/notifications/n1"), { read: true }),
+    );
+    await assertFails(getDoc(doc(db(ayse), "users/ali/notifications/n1")));
+  });
+
+  it("kimse istemciden bildirim oluşturamaz", async () => {
+    await assertFails(
+      setDoc(doc(db(ayse), "users/ali/notifications/sahte"), {
+        type: "like",
+        actorId: "ayse",
+        actorName: "ayse",
+        link: "https://kotu.example",
+        text: "",
+        read: false,
+      }),
+    );
+  });
+
+  it("kayıtta koşul sürümü sadece sunucu zamanıyla kaydedilir", async () => {
+    const u = { uid: "yeni", email: "yeni@ogr.adu.edu.tr" };
+    await assertSucceeds(
+      setDoc(doc(db(u, false), "users", "yeni"), {
+        uid: "yeni",
+        displayName: "Yeni",
+        email: u.email,
+        university: "adu",
+        researchConsent: false,
+        termsVersion: "2026-10-20",
+        termsAcceptedAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+      }),
+    );
+  });
+});

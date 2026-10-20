@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { checkAll } from "@/lib/moderation/word-filter";
 import { useState, type FormEvent } from "react";
 import { updateProfile } from "firebase/auth";
@@ -176,6 +178,20 @@ export function ProfileForm({ profile }: { profile: UserProfile }) {
             </span>
           </span>
         </label>
+        <p className="mt-4 flex gap-4 text-xs">
+          <Link
+            href="/privacy"
+            className="font-medium text-brand hover:underline"
+          >
+            {t.common.privacy}
+          </Link>
+          <Link
+            href="/terms"
+            className="font-medium text-brand hover:underline"
+          >
+            {t.common.terms}
+          </Link>
+        </p>
       </section>
     </>
   );

@@ -16,7 +16,10 @@ export default function Home() {
       <header className="flex items-center justify-between py-5">
         <Logo />
         <nav className="flex items-center gap-2 text-sm">
-          <Link href="/login" className="rounded-lg px-3 py-2 font-medium hover:bg-line/40">
+          <Link
+            href="/login"
+            className="rounded-lg px-3 py-2 font-medium hover:bg-line/40"
+          >
             {l.login}
           </Link>
           <Link
@@ -62,7 +65,10 @@ export default function Home() {
           {l.features.map(({ title, text }, i) => {
             const Icon = icons[i];
             return (
-              <div key={title} className="rounded-2xl border border-line bg-surface p-5">
+              <div
+                key={title}
+                className="rounded-2xl border border-line bg-surface p-5"
+              >
                 <span className="mb-3 grid size-10 place-items-center rounded-xl bg-brand-soft">
                   <Icon className="size-5 text-brand" aria-hidden />
                 </span>
@@ -74,7 +80,19 @@ export default function Home() {
         </section>
       </main>
 
-      <footer className="border-t border-line py-6 text-xs text-muted">{t.common.tubitak}</footer>
+      <footer className="border-t border-line py-6 text-xs text-muted">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6">
+          <span>{t.common.tubitak}</span>
+          <span className="flex gap-4">
+            <Link href="/privacy" className="hover:text-brand">
+              {t.common.privacy}
+            </Link>
+            <Link href="/terms" className="hover:text-brand">
+              {t.common.terms}
+            </Link>
+          </span>
+        </div>
+      </footer>
     </div>
   );
 }

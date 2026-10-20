@@ -55,7 +55,27 @@ function app(): FirebaseApp {
       "Firebase yapılandırması eksik. .env.example dosyasını .env.local olarak kopyalayıp doldurun.",
     );
   }
-  return getApps().length ? getApp() : initializeApp(firebaseConfig);
+  if (getApps().length) return getApp();
+  const a = initializeApp(firebaseConfig);
+  startAppCheck(a);
+  return a;
+}
+
+/**
+ * App Check: Firebase'e sadece gerçek StuZync sitesinden gelen istekleri kabul ettirir
+ * (bot / betik saldırılarına karşı). NEXT_PUBLIC_RECAPTCHA_SITE_KEY tanımlıysa açılır.
+ * Kurulum: docs/CANLIYA_ALMA.md > App Check.
+ */
+function startAppCheck(a: FirebaseApp) {
+  const key = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
+  if (!key || USE_EMULATORS || typeof window === "undefined") return;
+  void import("firebase/app-check").then(
+    ({ initializeAppCheck, ReCaptchaEnterpriseProvider }) =>
+      initializeAppCheck(a, {
+        provider: new ReCaptchaEnterpriseProvider(key),
+        isTokenAutoRefreshEnabled: true,
+      }),
+  );
 }
 
 let connected = false;

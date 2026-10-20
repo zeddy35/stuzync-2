@@ -10,12 +10,13 @@
  * Sadece Blaze planında çalışır. Kurulum: docs/CANLIYA_ALMA.md
  */
 import { initializeApp } from "firebase-admin/app";
-import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { setGlobalOptions, logger } from "firebase-functions/v2";
 import {
   onDocumentCreated,
   onDocumentDeleted,
+  onDocumentUpdated,
   onDocumentWritten,
 } from "firebase-functions/v2/firestore";
 import { onObjectFinalized } from "firebase-functions/v2/storage";
@@ -137,6 +138,29 @@ export const moderatePost = onDocumentWritten(
     if (!isNew && before.text === d.text) return;
 
     const ref = event.data.after.ref;
+
+    // Spam sınırı: 1 dakikada 5'ten fazla gönderi atan hesabın yeni gönderisi gizlenir.
+    if (isNew) {
+      const recent = await db
+        .collection("posts")
+        .where("authorId", "==", d.authorId)
+        .where("createdAt", ">", Timestamp.fromMillis(Date.now() - 60_000))
+        .count()
+        .get();
+      if (recent.data().count > 5) {
+        await ref.update({ hidden: true });
+        await aiReport({
+          university: d.university,
+          type: "post",
+          path: ref.path,
+          authorId: d.authorId,
+          reason: "spam",
+          note: "Otomatik: 1 dakikada 5'ten fazla gönderi.",
+        });
+        return;
+      }
+    }
+
     const verdict = await classifyText(d.text);
 
     // Görseller sadece ilk paylaşımda taranır (düzenlemede ekler değişmez).
@@ -656,5 +680,128 @@ export const moderateChannel = onDocumentWritten(
       authorId: after.createdBy,
       ...verdict,
     });
+  },
+);
+
+/* ------------------------------------------------------------------ */
+/* Bildirimler                                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * users/{uid}/notifications/{id}. Sadece Cloud Functions yazar; kullanıcı okur,
+ * "okundu" işaretler ve siler. Kimlik sabit tutulur ki aynı olay iki kez bildirilmesin
+ * (ör. beğeni geri alıp tekrar beğenme).
+ */
+async function notify(uid, id, data) {
+  if (!uid) return;
+  await db
+    .doc(`users/${uid}/notifications/${id}`)
+    .set({ ...data, read: false, createdAt: FieldValue.serverTimestamp() });
+}
+
+const snippet = (t, n = 80) => {
+  const s = String(t ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
+};
+
+async function nameOf(uid) {
+  return (await db.doc(`users/${uid}`).get()).get("displayName") ?? "";
+}
+
+export const notifyLike = onDocumentUpdated("posts/{postId}", async (event) => {
+  const before = event.data?.before?.data();
+  const after = event.data?.after?.data();
+  if (!before || !after || after.hidden) return;
+  const added = (after.likedBy ?? []).filter(
+    (u) => !(before.likedBy ?? []).includes(u),
+  );
+  for (const uid of added) {
+    if (uid === after.authorId) continue;
+    await notify(after.authorId, `like__${event.params.postId}__${uid}`, {
+      type: "like",
+      actorId: uid,
+      actorName: await nameOf(uid),
+      link: `/post/${event.params.postId}`,
+      text: snippet(after.text),
+    });
+  }
+});
+
+export const notifyComment = onDocumentCreated(
+  "posts/{postId}/comments/{commentId}",
+  async (event) => {
+    const c = event.data?.data();
+    if (!c) return;
+    const post = await db.doc(`posts/${event.params.postId}`).get();
+    const authorId = post.get("authorId");
+    if (!post.exists || authorId === c.authorId) return;
+    await notify(authorId, `comment__${event.params.commentId}`, {
+      type: "comment",
+      actorId: c.authorId,
+      actorName: c.authorName ?? "",
+      link: `/post/${event.params.postId}`,
+      text: snippet(c.text),
+    });
+  },
+);
+
+/** Duyuru ve etkinlikte grubun tüm üyelerine (paylaşan hariç) bildirim. */
+const notifyGroupMembers = (sub, type) =>
+  onDocumentCreated(`groups/{groupId}/${sub}/{docId}`, async (event) => {
+    const d = event.data?.data();
+    if (!d) return;
+    const g = await db.doc(`groups/${event.params.groupId}`).get();
+    if (!g.exists) return;
+    const actorId = d.authorId ?? d.createdBy;
+    const members = (g.get("memberIds") ?? [])
+      .filter((u) => u !== actorId)
+      .slice(0, 2000);
+    const writer = db.bulkWriter();
+    for (const uid of members) {
+      writer.set(
+        db.doc(`users/${uid}/notifications/${type}__${event.params.docId}`),
+        {
+          type,
+          actorId,
+          actorName: d.authorName ?? (await nameOf(actorId)),
+          groupName: g.get("name") ?? "",
+          link: `/groups/${event.params.groupId}`,
+          text: snippet(d.title),
+          read: false,
+          createdAt: FieldValue.serverTimestamp(),
+        },
+      );
+    }
+    await writer.close();
+  });
+
+export const notifyAnnouncement = notifyGroupMembers(
+  "announcements",
+  "announcement",
+);
+export const notifyEvent = notifyGroupMembers("events", "event");
+
+/** Grup yöneticisi yapılınca bildirim. */
+export const notifyGroupAdmin = onDocumentUpdated(
+  "groups/{groupId}",
+  async (event) => {
+    const before = event.data?.before?.data();
+    const after = event.data?.after?.data();
+    if (!before || !after) return;
+    const added = (after.adminIds ?? []).filter(
+      (u) => !(before.adminIds ?? []).includes(u),
+    );
+    for (const uid of added) {
+      await notify(uid, `admin__${event.params.groupId}__${uid}`, {
+        type: "group_admin",
+        actorId: after.ownerId,
+        actorName: await nameOf(after.ownerId),
+        groupName: after.name ?? "",
+        link: `/groups/${event.params.groupId}`,
+        text: "",
+      });
+    }
   },
 );

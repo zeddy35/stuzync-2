@@ -9,6 +9,7 @@
 | `groups/{groupId}/announcements/{id}` | Grup duyurusu (başlık, metin) | Sadece grup üyeleri | Sadece grup sahibi |
 | `groups/{groupId}/events/{id}` | Kampüs etkinliği (ad, tarih, yer, katılımcılar) | Sadece grup üyeleri | Sahip oluşturur; üyeler sadece kendini katılımcı ekler/çıkarır |
 | `groups/{groupId}/channels/{id}` | Topluluk içindeki alt grup (kanal): ad, açıklama, fotoğraf, "sadece yöneticiler yazar" ayarı. Mesajları `channels/{id}/messages` altında | Grup üyeleri | Kurucu ve grup yöneticileri |
+| `users/{uid}/notifications/{id}` | Bildirim (beğeni, yorum, duyuru, etkinlik, yöneticilik). İçerik değil, kısa özet | Sadece kendisi | **Sadece Cloud Functions**; kişi okundu yapar ya da siler |
 | `posts/{id}` | Kampüs akışı gönderisi (metin, beğenenler, yorum sayısı) | Aynı üniversitedeki doğrulanmış öğrenciler | Herkes kendi adına; beğenide sadece kendini ekler/çıkarır |
 | `posts/{id}/comments/{id}` | Gönderi yorumları | Aynı üniversitedeki doğrulanmış öğrenciler | Herkes kendi adına, sadece kendi yorumunu siler |
 | `reports/{reporterId__hedef}` | Kullanıcı ya da yapay zeka bildirimi (hedef yolu, sebep, not, durum, kaynak `user`/`ai`) | Sadece aynı üniversitenin moderatörleri | Öğrenci kendi adına bir kez oluşturur; moderatör kapatır. Yapay zeka kayıtları `ai__hedef` kimliğiyle Cloud Functions yazar |
