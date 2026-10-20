@@ -54,6 +54,7 @@ export function useMentions(
   text: string,
   setText: (t: string) => void,
   area: RefObject<HTMLTextAreaElement | HTMLInputElement | null>,
+  options: { placement?: "down" | "up"; emptyText?: string } = {},
 ) {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [picked, setPicked] = useState<Mention[]>([]);
@@ -121,6 +122,9 @@ export function useMentions(
   }
 
   const bind = {
+    // Yazarken imleç konumu hemen güncellensin (tuş bırakmayı beklemeden)
+    onInput: (e: React.FormEvent<HTMLTextAreaElement | HTMLInputElement>) =>
+      setCaret(e.currentTarget.selectionStart ?? 0),
     onSelect: (
       e: React.SyntheticEvent<HTMLTextAreaElement | HTMLInputElement>,
     ) => setCaret(e.currentTarget.selectionStart ?? 0),
@@ -160,11 +164,19 @@ export function useMentions(
     setPicked([]);
   }
 
+  /** Dışarıdan etiket ekler (ör. yoruma yanıt verirken). */
+  function add(m: Mention) {
+    setPicked((p) => (p.some((x) => x.uid === m.uid) ? p : [...p, m]));
+  }
+
   const menu =
     suggestions.length > 0 ? (
       <ul
         role="listbox"
-        className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-line bg-surface shadow-lg"
+        className={cn(
+          "absolute left-0 right-0 z-30 overflow-hidden rounded-xl border border-line bg-surface shadow-lg",
+          options.placement === "up" ? "bottom-full mb-1" : "top-full mt-1",
+        )}
       >
         {suggestions.map((u, i) => (
           <li key={u.uid} role="option" aria-selected={i === active}>
@@ -198,9 +210,18 @@ export function useMentions(
           </li>
         ))}
       </ul>
+    ) : token && options.emptyText ? (
+      <p
+        className={cn(
+          "absolute left-0 right-0 z-30 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-muted shadow-lg",
+          options.placement === "up" ? "bottom-full mb-1" : "top-full mt-1",
+        )}
+      >
+        {options.emptyText}
+      </p>
     ) : null;
 
-  return { bind, handleKey, menu, finalMentions, reset };
+  return { bind, handleKey, menu, finalMentions, reset, add };
 }
 
 /** Metindeki "@Ad Soyad" etiketlerini profile bağlantısına çevirir. */

@@ -317,6 +317,11 @@ const tr = {
     likes: (n: number) => `${n} beğeni`,
     comments: (n: number) => (n === 0 ? "Yorum yap" : `${n} yorum`),
     commentPlaceholder: "Yorum yaz...",
+    reply: "Yanıtla",
+    replyingTo: (name: string) => `${name} kişisine yanıt veriyorsun`,
+    replyPlaceholder: "Yanıtını yaz...",
+    noMentionMatch:
+      "Eşleşen kişi yok. Kampüsten biri kayıt olunca burada çıkar.",
     send: "Gönder",
     delete: "Sil",
     deleteConfirm: "Bu gönderi silinsin mi?",
@@ -547,6 +552,7 @@ const tr = {
     groupAdmin: (group: string) => `${group} grubunda yönetici yapıldın 🛡️`,
     dm: (name: string) => `${name} sana mesaj gönderdi`,
     mention: (name: string) => `${name} senden bahsetti`,
+    reply: (name: string) => `${name} yorumuna yanıt verdi`,
   },
   post: {
     notFound: "Bu gönderi bulunamadı ya da kaldırılmış.",
@@ -924,6 +930,11 @@ const en: Dictionary = {
     comments: (n: number) =>
       n === 0 ? "Comment" : `${n} ${n === 1 ? "comment" : "comments"}`,
     commentPlaceholder: "Write a comment...",
+    reply: "Reply",
+    replyingTo: (name: string) => `Replying to ${name}`,
+    replyPlaceholder: "Write your reply...",
+    noMentionMatch:
+      "No matching people. They will show up here once they join.",
     send: "Send",
     delete: "Delete",
     deleteConfirm: "Delete this post?",
@@ -1151,6 +1162,7 @@ const en: Dictionary = {
     groupAdmin: (group: string) => `You were made an admin of ${group} 🛡️`,
     dm: (name: string) => `${name} sent you a message`,
     mention: (name: string) => `${name} mentioned you`,
+    reply: (name: string) => `${name} replied to your comment`,
   },
   post: {
     notFound: "This post doesn't exist or was removed.",

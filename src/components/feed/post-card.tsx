@@ -5,13 +5,14 @@ import { checkText } from "@/lib/moderation/word-filter";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { onSnapshot } from "firebase/firestore";
 import {
-  Heart,
-  MessageCircle,
-  Pin,
   BadgeCheck,
+  CornerDownRight,
   Download,
   FileText,
+  Heart,
+  MessageCircle,
   Pencil,
+  Pin,
   PinOff,
   SendHorizontal,
   Trash2,
@@ -68,7 +69,26 @@ export function PostCard({
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const commentRef = useRef<HTMLInputElement>(null);
-  const mention = useMentions(profile, text, setText, commentRef);
+  const mention = useMentions(profile, text, setText, commentRef, {
+    placement: "up",
+    emptyText: f.noMentionMatch,
+  });
+  const [replyTo, setReplyTo] = useState<Comment["replyTo"] | null>(null);
+
+  function startReply(c: Comment) {
+    // Tek seviye: yanıta yanıt da ana yorumun altında toplanır
+    setReplyTo({
+      id: c.replyTo?.id ?? c.id,
+      authorId: c.authorId,
+      authorName: c.authorName,
+    });
+    if (c.authorId !== profile.uid) {
+      const tag = `@${c.authorName} `;
+      setText(tag);
+      mention.add({ uid: c.authorId, name: c.authorName });
+    }
+    requestAnimationFrame(() => commentRef.current?.focus());
+  }
   const [busy, setBusy] = useState(false);
   // Çift tıklamada eski "beğenilmemiş" durumuyla ikinci istek gitmesin.
   const [liking, setLiking] = useState(false);
@@ -96,8 +116,15 @@ export function PostCard({
     if (!checkText(text).ok) return onError(t.moderation.blocked);
     setBusy(true);
     await run(async () => {
-      await addComment(profile, post.id, text, mention.finalMentions(text));
+      await addComment(
+        profile,
+        post.id,
+        text,
+        mention.finalMentions(text),
+        replyTo ?? null,
+      );
       setText("");
+      setReplyTo(null);
       mention.reset();
     });
     setBusy(false);
@@ -320,61 +347,60 @@ export function PostCard({
           {comments === null ? (
             <p className="text-xs text-muted">{t.common.loading}</p>
           ) : (
-            comments.map((c) => {
-              const cd = c.createdAt?.toDate();
-              return (
-                <div key={c.id} className="flex gap-2.5">
-                  <Link href={`/profile/${c.authorId}`} className="shrink-0">
-                    <Avatar
-                      name={c.authorName}
-                      uid={c.authorId}
-                      className="size-8 text-xs"
-                    />
-                  </Link>
-                  <div className="min-w-0 flex-1 rounded-xl bg-line/40 px-3 py-2">
-                    <div className="flex items-baseline gap-2">
-                      <Link
-                        href={`/profile/${c.authorId}`}
-                        className="truncate text-xs font-semibold hover:text-brand hover:underline"
-                      >
-                        {c.authorName}
-                      </Link>
-                      <OfficialBadge uid={c.authorId} />
-                      <p className="text-[11px] text-muted">
-                        {cd ? relativeTime(cd, locale, f.justNow) : f.justNow}
-                      </p>
-                      {c.authorId === profile.uid && (
-                        <button
-                          type="button"
-                          aria-label={f.delete}
-                          onClick={() =>
-                            confirm(f.deleteCommentConfirm) &&
-                            run(() => deleteComment(post, c.id))
-                          }
-                          className="ml-auto text-muted hover:text-danger"
-                        >
-                          <Trash2 className="size-3.5" aria-hidden />
-                        </button>
-                      )}
-                      <ReportButton
-                        compact
-                        className="ml-auto"
-                        target={{
-                          type: "comment",
-                          path: `posts/${post.id}/comments/${c.id}`,
-                          authorId: c.authorId,
-                        }}
-                      />
-                    </div>
-                    <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">
-                      <MentionText text={c.text} mentions={c.mentions} />
-                    </p>
-                  </div>
-                </div>
+            (() => {
+              // Yanıtları ana yorumun altında grupla; ana yorumu silinmiş yanıt üstte kalır
+              const ids = new Set(comments.map((x) => x.id));
+              const roots = comments.filter(
+                (x) => !x.replyTo || !ids.has(x.replyTo.id),
               );
-            })
+              const repliesOf = (id: string) =>
+                comments.filter((x) => x.replyTo?.id === id);
+              return roots.map((c) => (
+                <div key={c.id} className="flex flex-col gap-2">
+                  <CommentBubble
+                    c={c}
+                    post={post}
+                    profile={profile}
+                    onReply={startReply}
+                    onError={onError}
+                  />
+                  {repliesOf(c.id).length > 0 && (
+                    <div className="ml-10 flex flex-col gap-2 border-l-2 border-line pl-3">
+                      {repliesOf(c.id).map((r) => (
+                        <CommentBubble
+                          key={r.id}
+                          c={r}
+                          post={post}
+                          profile={profile}
+                          onReply={startReply}
+                          onError={onError}
+                          small
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ));
+            })()
           )}
 
+          {replyTo && (
+            <div className="-mb-1 flex items-center gap-2 text-xs text-muted">
+              <CornerDownRight className="size-3.5" aria-hidden />
+              <span>{f.replyingTo(replyTo.authorName)}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setReplyTo(null);
+                  setText("");
+                  mention.reset();
+                }}
+                className="font-semibold text-brand hover:underline"
+              >
+                {f.cancel}
+              </button>
+            </div>
+          )}
           <form onSubmit={onComment} className="flex items-center gap-2">
             <label htmlFor={`c-${post.id}`} className="sr-only">
               {f.commentPlaceholder}
@@ -388,7 +414,9 @@ export function PostCard({
                 {...mention.bind}
                 onKeyDown={(e) => void mention.handleKey(e)}
                 maxLength={COMMENT_MAX}
-                placeholder={f.commentPlaceholder}
+                placeholder={
+                  replyTo ? f.replyPlaceholder : f.commentPlaceholder
+                }
                 className="h-10 w-full rounded-xl border border-line bg-surface px-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
               />
               {mention.menu}
@@ -478,6 +506,91 @@ function Attachments({ items }: { items: PostAttachment[] }) {
           <Download className="size-4 shrink-0 text-muted" aria-hidden />
         </a>
       ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function CommentBubble({
+  c,
+  post,
+  profile,
+  onReply,
+  onError,
+  small = false,
+}: {
+  c: Comment;
+  post: Post;
+  profile: UserProfile;
+  onReply: (c: Comment) => void;
+  onError: (msg: string) => void;
+  small?: boolean;
+}) {
+  const { t, locale } = useI18n();
+  const f = t.feed;
+  const cd = c.createdAt?.toDate();
+  return (
+    <div className="flex gap-2.5">
+      <Link href={`/profile/${c.authorId}`} className="shrink-0">
+        <Avatar
+          name={c.authorName}
+          uid={c.authorId}
+          className={small ? "size-7 text-[10px]" : "size-8 text-xs"}
+        />
+      </Link>
+      <div className="min-w-0 flex-1">
+        <div className="rounded-xl bg-line/40 px-3 py-2">
+          <div className="flex items-baseline gap-2">
+            <Link
+              href={`/profile/${c.authorId}`}
+              className="truncate text-xs font-semibold hover:text-brand hover:underline"
+            >
+              {c.authorName}
+            </Link>
+            <OfficialBadge uid={c.authorId} />
+            <p className="text-[11px] text-muted">
+              {cd ? relativeTime(cd, locale, f.justNow) : f.justNow}
+            </p>
+            {c.authorId === profile.uid && (
+              <button
+                type="button"
+                aria-label={f.delete}
+                onClick={async () => {
+                  if (!confirm(f.deleteCommentConfirm)) return;
+                  try {
+                    await deleteComment(post, c.id);
+                  } catch (err) {
+                    onError(authErrorMessage(err, t));
+                  }
+                }}
+                className="ml-auto text-muted hover:text-danger"
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+              </button>
+            )}
+            <ReportButton
+              compact
+              className="ml-auto"
+              target={{
+                type: "comment",
+                path: `posts/${post.id}/comments/${c.id}`,
+                authorId: c.authorId,
+              }}
+            />
+          </div>
+          <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">
+            <MentionText text={c.text} mentions={c.mentions} />
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onReply(c)}
+          className="ml-3 mt-0.5 text-[11px] font-semibold text-muted hover:text-brand"
+        >
+          {f.reply}
+        </button>
+      </div>
     </div>
   );
 }

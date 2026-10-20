@@ -141,6 +141,7 @@ export async function addComment(
   postId: string,
   text: string,
   mentions: Mention[] = [],
+  replyTo: { id: string; authorId: string; authorName: string } | null = null,
 ) {
   const batch = writeBatch(firestore());
   const ref = doc(collection(firestore(), "posts", postId, "comments"));
@@ -150,6 +151,7 @@ export async function addComment(
     text: text.trim().slice(0, COMMENT_MAX),
     hidden: false,
     ...(mentions.length ? { mentions: mentions.slice(0, 10) } : {}),
+    ...(replyTo ? { replyTo } : {}),
     createdAt: serverTimestamp(),
   });
   batch.update(doc(firestore(), "posts", postId), {

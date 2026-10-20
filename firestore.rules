@@ -620,7 +620,13 @@ service cloud.firestore {
           && request.resource.data.hidden == false
           && request.resource.data.createdAt == request.time
           && request.resource.data.keys().hasOnly(
-               ['authorId', 'authorName', 'text', 'hidden', 'mentions', 'createdAt'])
+               ['authorId', 'authorName', 'text', 'hidden', 'mentions', 'replyTo', 'createdAt'])
+          // Yanıt: var olan bir yoruma bağlanır (tek seviye)
+          && (!('replyTo' in request.resource.data)
+              || (request.resource.data.replyTo is map
+                  && request.resource.data.replyTo.keys().hasOnly(['id', 'authorId', 'authorName'])
+                  && request.resource.data.replyTo.id is string
+                  && exists(/databases/$(database)/documents/posts/$(postId)/comments/$(request.resource.data.replyTo.id))))
           && (!('mentions' in request.resource.data)
               || (request.resource.data.mentions is list && request.resource.data.mentions.size() <= 10));
 

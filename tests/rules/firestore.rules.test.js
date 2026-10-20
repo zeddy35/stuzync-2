@@ -1092,3 +1092,45 @@ describe("hata kayıtları", () => {
     await assertFails(setDoc(doc(db(ayse), "clientErrors/e2"), err("ali")));
   });
 });
+
+describe("yorum yanıtları", () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const fs = ctx.firestore();
+      await setDoc(doc(fs, "posts", "pr"), {
+        authorId: "ali",
+        authorName: "ali",
+        university: "adu",
+        text: "soru",
+        likedBy: [],
+        commentCount: 1,
+        hidden: false,
+        createdAt: new Date(),
+      });
+      await setDoc(doc(fs, "posts/pr/comments/c1"), {
+        authorId: "ali",
+        authorName: "ali",
+        text: "ilk yorum",
+        hidden: false,
+        createdAt: new Date(),
+      });
+    });
+  });
+  const reply = (id) => ({
+    authorId: "ayse",
+    authorName: "ayse",
+    text: "katılıyorum",
+    hidden: false,
+    replyTo: { id, authorId: "ali", authorName: "ali" },
+    createdAt: serverTimestamp(),
+  });
+
+  it("var olan yoruma yanıt verilir, olmayana verilemez", async () => {
+    await assertSucceeds(
+      setDoc(doc(db(ayse), "posts/pr/comments/r1"), reply("c1")),
+    );
+    await assertFails(
+      setDoc(doc(db(ayse), "posts/pr/comments/r2"), reply("yok")),
+    );
+  });
+});

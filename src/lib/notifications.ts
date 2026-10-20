@@ -16,7 +16,7 @@ import {
 import { firestore } from "@/lib/firebase/client";
 
 export type NotificationType =
-  "like" | "comment" | "announcement" | "event" | "group_admin" | "dm" | "mention";
+  "like" | "comment" | "announcement" | "event" | "group_admin" | "dm" | "mention" | "reply";
 
 export interface AppNotification {
   id: string;

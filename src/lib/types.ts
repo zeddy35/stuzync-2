@@ -125,6 +125,8 @@ export interface Comment {
   text: string;
   hidden: boolean;
   mentions?: { uid: string; name: string }[];
+  /** Yanıt verilen yorum (tek seviye: hep ana yorumun kimliği) ve kişi */
+  replyTo?: { id: string; authorId: string; authorName: string };
   createdAt: Timestamp;
 }
 

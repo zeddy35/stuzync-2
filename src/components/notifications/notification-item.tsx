@@ -5,6 +5,7 @@ import {
   AtSign,
   Bell,
   CalendarDays,
+  CornerDownRight,
   Heart,
   Megaphone,
   MessageCircle,
@@ -30,6 +31,7 @@ const ICON = {
   group_admin: ShieldCheck,
   dm: MessagesSquare,
   mention: AtSign,
+  reply: CornerDownRight,
 } as const;
 
 export function useNotificationTitle() {
@@ -48,7 +50,9 @@ export function useNotificationTitle() {
               ? n.dm(x.actorName)
               : x.type === "mention"
                 ? n.mention(x.actorName)
-                : n.groupAdmin(x.groupName ?? "");
+                : x.type === "reply"
+                  ? n.reply(x.actorName)
+                  : n.groupAdmin(x.groupName ?? "");
 }
 
 /** Tek bildirim satırı. compact: açılır penceredeki sıkı görünüm. */

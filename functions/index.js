@@ -737,6 +737,8 @@ export const notifyComment = onDocumentCreated(
     const post = await db.doc(`posts/${event.params.postId}`).get();
     const authorId = post.get("authorId");
     if (!post.exists || authorId === c.authorId) return;
+    // Gönderi sahibine yanıt verildiyse "yanıt" bildirimi gider (notifyReply); tekrar etme
+    if (c.replyTo?.authorId === authorId) return;
     await notify(authorId, `comment__${event.params.commentId}`, {
       type: "comment",
       actorId: c.authorId,
@@ -928,11 +930,34 @@ export const notifyCommentMentions = onDocumentCreated(
     const d = event.data?.data();
     if (!d || d.hidden || !d.mentions?.length) return;
     const post = await db.doc(`posts/${event.params.postId}`).get();
+    // Yanıt verilen kişi zaten "yanıt" bildirimi alır; çift bildirim olmasın
+    const skip = d.replyTo?.authorId;
     await notifyMentioned(
-      d,
+      { ...d, mentions: d.mentions.filter((m) => m?.uid !== skip) },
       `/post/${event.params.postId}`,
       event.params.commentId,
       post.get("university"),
     );
+  },
+);
+
+/* Yoruma yanıt bildirimi */
+export const notifyReply = onDocumentCreated(
+  "posts/{postId}/comments/{commentId}",
+  async (event) => {
+    const d = event.data?.data();
+    const to = d?.replyTo?.authorId;
+    if (!d || d.hidden || !to || to === d.authorId) return;
+    const user = await db.doc(`users/${to}`).get();
+    const post = await db.doc(`posts/${event.params.postId}`).get();
+    if (!user.exists || user.get("university") !== post.get("university"))
+      return;
+    await notify(to, `reply__${event.params.commentId}`, {
+      type: "reply",
+      actorId: d.authorId,
+      actorName: d.authorName ?? "",
+      link: `/post/${event.params.postId}`,
+      text: snippet(d.text),
+    });
   },
 );
