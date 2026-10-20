@@ -16,7 +16,10 @@ export default function VerifyEmailPage() {
   const { user, loading, refreshProfile, logout } = useAuth();
   const { t, locale } = useI18n();
   const s = t.auth.verify;
-  const [message, setMessage] = useState<{ tone: "danger" | "success"; text: string } | null>(null);
+  const [message, setMessage] = useState<{
+    tone: "danger" | "success";
+    text: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -70,7 +73,9 @@ export default function VerifyEmailPage() {
     setMessage(null);
     try {
       firebaseAuth().languageCode = locale;
-      await sendEmailVerification(user);
+      await sendEmailVerification(user, {
+        url: `${window.location.origin}/feed`,
+      });
       setMessage({ tone: "success", text: s.resent });
     } catch (err) {
       setMessage({ tone: "danger", text: authErrorMessage(err, t) });

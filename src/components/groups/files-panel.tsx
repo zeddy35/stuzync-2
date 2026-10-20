@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ReportButton } from "@/components/moderation/report-button";
 import { checkText } from "@/lib/moderation/word-filter";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -47,6 +48,7 @@ export function FilesPanel({
   profile: UserProfile;
 }) {
   const { t, locale } = useI18n();
+  const confirm = useConfirm();
   const f = t.groups.files;
   const [files, setFiles] = useState<SharedFile[] | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -95,7 +97,7 @@ export function FilesPanel({
   }
 
   async function onDelete(file: SharedFile) {
-    if (!confirm(f.deleteConfirm(file.name))) return;
+    if (!(await confirm(f.deleteConfirm(file.name)))) return;
     setError(null);
     try {
       await deleteFile(groupId, file);

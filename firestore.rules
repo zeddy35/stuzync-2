@@ -66,7 +66,7 @@ service cloud.firestore {
      */
     function clean(t) {
       return !t.lower().matches('(?s).*(^|[^a-zçğıöşü0-9])(orospu|siktir|sikerim|sikeyim|sikik|yarrak|yarak|amına|amcık|amcik|pezevenk|kahpe|gavat|ibne|puşt|pust|şerefsiz|serefsiz|piç|yavşak|yavsak|dalyarak|fuck|bitch|cunt|nigger|nigga|faggot).*')
-        && !t.lower().matches('(?s).*(^|[^a-zçğıöşü0-9])(amk|aq|amq|sik|oç|shit|fag)([^a-zçğıöşü0-9]|$).*')
+        && !t.lower().matches('(?s).*(^|[^a-zçğıöşü0-9])(amk|aq|amq|sik|sikim|sikem|sikiyim|sikicem|sikiş|sikis|oç|shit|fag)([^a-zçğıöşü0-9]|$).*')
         && !t.lower().matches('(?s).*(fuck|nigger|faggot|orospu|siktir|pezevenk).*');
     }
 
@@ -132,6 +132,9 @@ service cloud.firestore {
           && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['displayName', 'department', 'classYear', 'researchConsent', 'photoURL', 'headline'])
+          // Kimlik taklidi nedeniyle moderatörün kilitlediği isim öğrenci tarafından değiştirilemez.
+          && !(resource.data.get('nameLocked', false) == true
+               && request.resource.data.displayName != resource.data.displayName)
           && (!('headline' in request.resource.data)
               || (request.resource.data.headline is string
                   && request.resource.data.headline.size() <= 100
@@ -156,15 +159,24 @@ service cloud.firestore {
           isModerator()
           && request.auth.uid != uid
           && resource.data.university == me().university
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banned', 'photoURL'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banned', 'photoURL', 'displayName', 'nameLocked'])
           && request.resource.data.get('banned', false) is bool
+          && request.resource.data.get('nameLocked', false) is bool
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() >= 2
+          && request.resource.data.displayName.size() <= 80
+          && clean(request.resource.data.displayName)
           && !('photoURL' in request.resource.data && request.resource.data.photoURL != resource.data.get('photoURL', null))
         );
 
       // Yönetici: resmi rozet ve kısıtlama (kendisi dışında kısıtlayamaz).
       allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['official', 'banned'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['official', 'banned', 'displayName', 'nameLocked'])
         && request.resource.data.get('official', false) is bool
+        && request.resource.data.get('nameLocked', false) is bool
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 80
         && request.resource.data.get('banned', false) is bool
         && (request.auth.uid != uid || request.resource.data.get('banned', false) == false);
 
@@ -243,6 +255,9 @@ service cloud.firestore {
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
             && request.resource.data.memberIds.toSet().difference(resource.data.memberIds.toSet())
                  == [request.auth.uid].toSet()
+            // Onaylı katılım açıksa kendini ekleyemezsin: istek gönderirsin, yönetici onaylar.
+            && resource.data.get('joinMode', 'open') != 'approval'
+            && resource.data.get('hidden', false) != true
           )
           || (
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'adminIds'])
@@ -258,7 +273,10 @@ service cloud.firestore {
           || (
             resource.data.ownerId == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['name', 'adminIds', 'memberIds', 'description', 'photoURL'])
+                 .hasOnly(['name', 'adminIds', 'memberIds', 'description', 'photoURL', 'joinMode', 'joinQuestions'])
+            && request.resource.data.get('joinMode', 'open') in ['open', 'approval']
+            && request.resource.data.get('joinQuestions', []) is list
+            && request.resource.data.get('joinQuestions', []).size() <= 5
             // Fotoğrafı sadece yapay zeka onayıyla Cloud Functions yazar; kurucu sadece kaldırabilir.
             && !('photoURL' in request.resource.data
                  && request.resource.data.photoURL != resource.data.get('photoURL', null))
@@ -279,6 +297,13 @@ service cloud.firestore {
             && request.resource.data.memberIds.toSet()
                  .hasAll(request.resource.data.get('adminIds', []))
           )
+        )
+        // Moderatör: kişiyi hedef alan / uygunsuz topluluğu gizler ya da geri açar.
+        || (
+          isModerator()
+          && resource.data.university == me().university
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden'])
+          && request.resource.data.hidden is bool
         );
 
       allow delete: if verifiedStudent() && (
@@ -326,6 +351,30 @@ service cloud.firestore {
 
         allow delete: if verifiedStudent()
           && (resource.data.authorId == request.auth.uid || groupAdmin() || moderatesGroup());
+      }
+
+      // ---------- groups/{groupId}/joinRequests/{uid} ----------
+      // Onaylı katılım: öğrenci soruları cevaplayıp istek gönderir; kurucu/yönetici onaylar ya da reddeder.
+      // Onaylanınca Cloud Functions kişiyi gruba ekler ve isteği siler.
+      match /joinRequests/{uid} {
+        allow read: if verifiedStudent() && (request.auth.uid == uid || groupAdmin() || moderatesGroup());
+        allow create: if activeStudent()
+          && request.auth.uid == uid
+          && group().university == me().university
+          && group().get('joinMode', 'open') == 'approval'
+          && !(request.auth.uid in group().memberIds)
+          && request.resource.data.displayName == me().displayName
+          && request.resource.data.answers is list
+          && request.resource.data.answers.size() <= 5
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(['displayName', 'answers', 'status', 'createdAt']);
+        allow update: if activeStudent()
+          && groupAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy'])
+          && request.resource.data.status in ['approved', 'rejected']
+          && request.resource.data.decidedBy == request.auth.uid;
+        allow delete: if verifiedStudent() && (request.auth.uid == uid || groupAdmin());
       }
 
       // ---------- groups/{groupId}/channels/{channelId} ----------
@@ -548,13 +597,27 @@ service cloud.firestore {
         && resource.data.university == me().university
         && (
           (
+            // Beğeni + tepki (❤️👍😂😮🎉💡): kişi sadece kendi beğenisini ve kendi tepkisini değiştirir.
             activeStudent()
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likedBy', 'reactions'])
             && (
-              request.resource.data.likedBy.toSet().difference(resource.data.likedBy.toSet())
+              request.resource.data.likedBy.toSet() == resource.data.likedBy.toSet()
+              || request.resource.data.likedBy.toSet().difference(resource.data.likedBy.toSet())
                 == [request.auth.uid].toSet()
               || resource.data.likedBy.toSet().difference(request.resource.data.likedBy.toSet())
                 == [request.auth.uid].toSet()
+            )
+            && (
+              !('reactions' in request.resource.data)
+              || (request.resource.data.reactions is map
+                  && request.resource.data.reactions.diff(resource.data.get('reactions', {}))
+                       .affectedKeys().hasOnly([request.auth.uid]))
+            )
+            && (
+              !(request.auth.uid in request.resource.data.get('reactions', {}))
+              || (request.resource.data.reactions[request.auth.uid]
+                    in ['love', 'like', 'haha', 'wow', 'celebrate', 'insightful']
+                  && request.auth.uid in request.resource.data.likedBy)
             )
           )
           || (
@@ -659,7 +722,7 @@ service cloud.firestore {
         && request.resource.data.targetPath.size() <= 300
         && request.resource.data.targetKey == request.resource.data.targetPath.replace('/', '~')
         && request.resource.data.targetAuthorId is string
-        && request.resource.data.reason in ['spam', 'harassment', 'hate', 'inappropriate', 'other']
+        && request.resource.data.reason in ['spam', 'harassment', 'hate', 'inappropriate', 'impersonation', 'other']
         && request.resource.data.note is string
         && request.resource.data.note.size() <= 500
         && request.resource.data.status == 'open'

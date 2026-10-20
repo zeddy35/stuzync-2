@@ -1,12 +1,18 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Crown, ShieldCheck, ShieldOff, UserMinus } from "lucide-react";
+import { Crown, ShieldCheck, ShieldOff, Trash2, UserMinus } from "lucide-react";
 import { useI18n } from "@/i18n/provider";
+import { useRouter } from "next/navigation";
+import { InviteCard } from "@/components/groups/invite-card";
+import { JoinRequests } from "@/components/groups/join-requests";
+import { JoinSettings } from "@/components/groups/join-settings";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { checkText } from "@/lib/moderation/word-filter";
 import {
+  deleteGroup,
   removeMember,
   renameGroup,
   setGroupAdmin,
@@ -31,8 +37,10 @@ export function MembersPanel({
   profile: UserProfile;
 }) {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const m = t.groups.roles;
   const owner = group.ownerId === profile.uid;
+  const router = useRouter();
   const admins = group.adminIds ?? [];
   const [name, setName] = useState(group.name);
   const [desc, setDesc] = useState(group.description ?? "");
@@ -81,8 +89,26 @@ export function MembersPanel({
     });
   }
 
+  async function onDeleteGroup() {
+    const mg = t.groups.manage;
+    if (
+      !(await confirm({
+        message: mg.deleteConfirm(group.name),
+        confirmLabel: mg.deleteGroup,
+      }))
+    )
+      return;
+    await run("delete", async () => {
+      await deleteGroup(group.id);
+      router.replace("/groups");
+    });
+  }
+
   return (
     <div className="flex flex-1 flex-col gap-4 overflow-y-auto py-4">
+      <JoinRequests group={group} profile={profile} />
+      <InviteCard group={group} />
+      {owner && <JoinSettings group={group} />}
       {owner && (
         <section className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4">
           <p className="text-sm font-semibold">{m.settings}</p>
@@ -174,13 +200,37 @@ export function MembersPanel({
                 return setStatus({ tone: "danger", text: m.maxAdmins });
               void run(uid, () => setGroupAdmin(group.id, uid, !isAdm));
             }}
-            onKick={(displayName) => {
-              if (!confirm(m.kickConfirm(displayName))) return;
+            onKick={async (displayName) => {
+              if (
+                !(await confirm({
+                  message: m.kickConfirm(displayName),
+                  confirmLabel: m.kick,
+                }))
+              )
+                return;
               void run(uid, () => removeMember(group.id, uid));
             }}
           />
         ))}
       </ul>
+
+      {owner && (
+        <section className="flex flex-col gap-2 rounded-xl border border-danger/30 bg-danger/5 p-4">
+          <p className="text-sm font-semibold text-danger">
+            {t.groups.manage.danger}
+          </p>
+          <p className="text-xs text-muted">{t.groups.manage.deleteHint}</p>
+          <button
+            type="button"
+            disabled={busy === "delete"}
+            onClick={onDeleteGroup}
+            className="flex items-center gap-1.5 self-start rounded-lg bg-danger px-3 py-1.5 text-sm font-semibold text-white hover:bg-danger/90 disabled:opacity-50"
+          >
+            <Trash2 className="size-4" aria-hidden />
+            {t.groups.manage.deleteGroup}
+          </button>
+        </section>
+      )}
     </div>
   );
 }

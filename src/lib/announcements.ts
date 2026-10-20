@@ -22,7 +22,9 @@ import type { Announcement, CampusEvent, UserProfile } from "@/lib/types";
 /* ---------------------------- Duyurular ---------------------------- */
 
 /** groupId alanı belgede saklanmaz; yoldan (parent) okunur. */
-export function toAnnouncement(snap: QueryDocumentSnapshot<DocumentData>): Announcement {
+export function toAnnouncement(
+  snap: QueryDocumentSnapshot<DocumentData>,
+): Announcement {
   return {
     id: snap.id,
     groupId: snap.ref.parent.parent!.id,
@@ -59,12 +61,19 @@ export async function deleteAnnouncement(groupId: string, id: string) {
 
 /** Duyuru akışı görüntülendiğinde (sayfa/sekme başına bir kez) ölçüm olayı. */
 export function logAnnouncementsViewed(profile: UserProfile, groupId?: string) {
-  void logResearchEvent(profile.uid, profile.researchConsent, "announcement_viewed", groupId);
+  void logResearchEvent(
+    profile.uid,
+    profile.researchConsent,
+    "announcement_viewed",
+    groupId,
+  );
 }
 
 /* ---------------------------- Etkinlikler ---------------------------- */
 
-export function toCampusEvent(snap: QueryDocumentSnapshot<DocumentData>): CampusEvent {
+export function toCampusEvent(
+  snap: QueryDocumentSnapshot<DocumentData>,
+): CampusEvent {
   return {
     id: snap.id,
     groupId: snap.ref.parent.parent!.id,
@@ -87,7 +96,12 @@ export function upcomingEventsQuery(groupId: string, max = 50) {
 export async function createCampusEvent(
   profile: UserProfile,
   groupId: string,
-  data: { title: string; description: string; location: string; startsAt: Date },
+  data: {
+    title: string;
+    description: string;
+    location: string;
+    startsAt: Date;
+  },
 ) {
   await addDoc(collection(firestore(), "groups", groupId, "events"), {
     title: data.title.trim(),
@@ -100,17 +114,31 @@ export async function createCampusEvent(
   });
 }
 
-export async function setAttendance(profile: UserProfile, event: CampusEvent, going: boolean) {
+export async function setAttendance(
+  profile: UserProfile,
+  event: CampusEvent,
+  going: boolean,
+) {
   // Durum zaten istenen gibiyse yazma (kurallar değişmeyen güncellemeyi reddeder).
   if (event.attendeeIds.includes(profile.uid) === going) return;
-  await updateDoc(doc(firestore(), "groups", event.groupId, "events", event.id), {
-    attendeeIds: going ? arrayUnion(profile.uid) : arrayRemove(profile.uid),
-  });
+  await updateDoc(
+    doc(firestore(), "groups", event.groupId, "events", event.id),
+    {
+      attendeeIds: going ? arrayUnion(profile.uid) : arrayRemove(profile.uid),
+    },
+  );
   if (going) {
-    void logResearchEvent(profile.uid, profile.researchConsent, "event_rsvp", event.groupId);
+    void logResearchEvent(
+      profile.uid,
+      profile.researchConsent,
+      "event_rsvp",
+      event.groupId,
+    );
   }
 }
 
 export async function deleteCampusEvent(event: CampusEvent) {
-  await deleteDoc(doc(firestore(), "groups", event.groupId, "events", event.id));
+  await deleteDoc(
+    doc(firestore(), "groups", event.groupId, "events", event.id),
+  );
 }

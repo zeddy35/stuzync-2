@@ -16,7 +16,12 @@ import {
 import { FirebaseError } from "firebase/app";
 import { deleteObject, ref } from "firebase/storage";
 import { firestore, storage } from "@/lib/firebase/client";
-import type { Report, ReportReason, ReportTargetType, UserProfile } from "@/lib/types";
+import type {
+  Report,
+  ReportReason,
+  ReportTargetType,
+  UserProfile,
+} from "@/lib/types";
 
 export interface ReportTarget {
   type: ReportTargetType;
@@ -61,7 +66,11 @@ export async function submitReport(
   } catch (err) {
     // Belge zaten varsa yazma bir "update" sayılır ve kurallarca reddedilir.
     // (Öğrenciler bildirimleri okuyamadığı için önceden kontrol edemiyoruz.)
-    if (err instanceof FirebaseError && err.code === "permission-denied" && !profile.banned) {
+    if (
+      err instanceof FirebaseError &&
+      err.code === "permission-denied" &&
+      !profile.banned
+    ) {
       return "already";
     }
     throw err;
@@ -129,7 +138,10 @@ export async function hideContent(path: string) {
 }
 
 /** İçeriği siler. Dosyaysa önce Storage'daki asıl dosyayı da siler. */
-export async function removeContent(path: string, target?: DocumentData | null) {
+export async function removeContent(
+  path: string,
+  target?: DocumentData | null,
+) {
   if (typeof target?.storagePath === "string") {
     await deleteObject(ref(storage(), target.storagePath)).catch((err) => {
       if (err?.code !== "storage/object-not-found") throw err;
@@ -143,4 +155,22 @@ export async function setBanned(uid: string, banned: boolean) {
 }
 
 /** Sadece gönderi ve yorumlar "gizlenebilir"; diğerleri silinir. */
-export const canHide = (type: ReportTargetType) => type === "post" || type === "comment";
+export const canHide = (type: ReportTargetType) =>
+  type === "post" || type === "comment" || type === "group";
+
+/** Moderatör: gizlenen topluluğu geri açar (yapay zeka yanıldıysa). */
+export async function unhideContent(path: string) {
+  await updateDoc(doc(firestore(), path), { hidden: false });
+}
+
+/** Moderatör/yönetici: kimlik taklidi yapan hesabın adını düzeltir ve kilitler. */
+export async function fixUserName(
+  uid: string,
+  displayName: string,
+  locked = true,
+) {
+  await updateDoc(doc(firestore(), "users", uid), {
+    displayName: displayName.trim(),
+    nameLocked: locked,
+  });
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { checkAll } from "@/lib/moderation/word-filter";
 import { isGroupAdmin } from "@/lib/groups";
 import { useEffect, useState, type FormEvent } from "react";
@@ -35,6 +36,7 @@ export function EventsPanel({
   profile: UserProfile;
 }) {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const e = t.events;
   const isOwner = isGroupAdmin(group, profile.uid);
   const [items, setItems] = useState<CampusEvent[] | null>(null);
@@ -81,7 +83,7 @@ export function EventsPanel({
   }
 
   async function onDelete(item: CampusEvent) {
-    if (!confirm(e.deleteConfirm)) return;
+    if (!(await confirm(e.deleteConfirm))) return;
     try {
       await deleteCampusEvent(item);
     } catch (err) {

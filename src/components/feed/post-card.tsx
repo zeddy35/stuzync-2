@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ReportButton } from "@/components/moderation/report-button";
 import { checkText } from "@/lib/moderation/word-filter";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -9,7 +10,6 @@ import {
   CornerDownRight,
   Download,
   FileText,
-  Heart,
   MessageCircle,
   Pencil,
   Pin,
@@ -38,12 +38,12 @@ import {
   editPost,
   POST_MAX,
   toComment,
-  toggleLike,
 } from "@/lib/posts";
 import { relativeTime } from "@/lib/relative-time";
 import type { Comment, Post, PostAttachment, UserProfile } from "@/lib/types";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/cn";
+import { ReactionButton } from "@/components/feed/reaction-button";
 
 export function PostCard({
   post,
@@ -59,7 +59,7 @@ export function PostCard({
 }) {
   const { t, locale } = useI18n();
   const f = t.feed;
-  const liked = post.likedBy.includes(profile.uid);
+  const confirm = useConfirm();
   const mine = post.authorId === profile.uid;
   const { isAdmin } = useAuth();
   const authorMeta = useUserMeta(post.authorId);
@@ -93,7 +93,6 @@ export function PostCard({
   }
   const [busy, setBusy] = useState(false);
   // Çift tıklamada eski "beğenilmemiş" durumuyla ikinci istek gitmesin.
-  const [liking, setLiking] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -245,8 +244,8 @@ export function PostCard({
           <button
             type="button"
             aria-label={f.delete}
-            onClick={() =>
-              confirm(f.deleteConfirm) && run(() => deletePost(post.id))
+            onClick={async () =>
+              (await confirm(f.deleteConfirm)) && run(() => deletePost(post.id))
             }
             className="grid size-8 place-items-center rounded-lg text-muted hover:bg-danger/10 hover:text-danger"
           >
@@ -318,27 +317,7 @@ export function PostCard({
       <Attachments items={post.attachments ?? []} />
 
       <div className="mt-4 flex items-center gap-1 border-t border-line pt-2 text-sm">
-        <button
-          type="button"
-          onClick={async () => {
-            if (liking) return;
-            setLiking(true);
-            await run(() => toggleLike(profile, post));
-            setLiking(false);
-          }}
-          disabled={liking}
-          aria-pressed={liked}
-          className={cn(
-            "flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors hover:bg-line/40",
-            liked ? "text-danger" : "text-muted",
-          )}
-        >
-          <Heart
-            className={cn("size-4", liked && "fill-current")}
-            aria-hidden
-          />
-          {post.likedBy.length > 0 ? f.likes(post.likedBy.length) : f.like}
-        </button>
+        <ReactionButton post={post} profile={profile} run={run} />
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -537,6 +516,7 @@ function CommentBubble({
 }) {
   const { t, locale } = useI18n();
   const f = t.feed;
+  const confirm = useConfirm();
   const cd = c.createdAt?.toDate();
   return (
     <div className="flex gap-2.5">
@@ -565,7 +545,7 @@ function CommentBubble({
                 type="button"
                 aria-label={f.delete}
                 onClick={async () => {
-                  if (!confirm(f.deleteCommentConfirm)) return;
+                  if (!(await confirm(f.deleteCommentConfirm))) return;
                   try {
                     await deleteComment(post, c.id);
                   } catch (err) {

@@ -1,5 +1,16 @@
-import { deleteUser, EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
-import { collection, deleteDoc, doc, getDocs, query, where } from "firebase/firestore";
+import {
+  deleteUser,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+} from "firebase/auth";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  query,
+  where,
+} from "firebase/firestore";
 import { firebaseAuth, firestore } from "@/lib/firebase/client";
 import type { UserProfile } from "@/lib/types";
 
@@ -15,7 +26,10 @@ export async function deleteAccount(profile: UserProfile, password: string) {
   const user = firebaseAuth().currentUser;
   if (!user?.email) throw new Error("not-signed-in");
 
-  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+  await reauthenticateWithCredential(
+    user,
+    EmailAuthProvider.credential(user.email, password),
+  );
 
   const db = firestore();
   const posts = await getDocs(

@@ -56,7 +56,7 @@ export default function GroupsPage() {
   const notJoined = useMemo(
     () =>
       (discover ?? []).filter(
-        (grp) => profile && !grp.memberIds.includes(profile.uid),
+        (grp) => profile && !grp.memberIds.includes(profile.uid) && !grp.hidden,
       ),
     [discover, profile],
   );
@@ -146,7 +146,11 @@ export default function GroupsPage() {
                       variant="secondary"
                       className="h-8 px-3 text-sm"
                       disabled={joining === grp.id}
-                      onClick={() => onJoin(grp.id)}
+                      onClick={() =>
+                        grp.joinMode === "approval"
+                          ? router.push(`/groups/${grp.id}`)
+                          : onJoin(grp.id)
+                      }
                     >
                       {joining === grp.id ? g.joining : g.join}
                     </Button>

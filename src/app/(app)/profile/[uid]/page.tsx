@@ -20,6 +20,7 @@ import type { Post, UserProfile } from "@/lib/types";
 import { Avatar } from "@/components/ui/avatar";
 import { OfficialBadge } from "@/components/ui/official-badge";
 import { ReportButton } from "@/components/moderation/report-button";
+import { NameFixButton } from "@/components/moderation/name-fix-button";
 import { ExperienceSection } from "@/components/profile/experience-section";
 import { PostCard } from "@/components/feed/post-card";
 import { Alert } from "@/components/ui/alert";
@@ -77,8 +78,8 @@ export default function ProfilePage() {
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
-      <section className="overflow-hidden rounded-2xl border border-line bg-surface">
-        <div className="relative h-24 bg-gradient-to-br from-brand to-brand-dark sm:h-28">
+      <section className="rounded-2xl border border-line bg-surface">
+        <div className="relative h-24 overflow-hidden rounded-t-2xl bg-gradient-to-br from-brand to-brand-dark sm:h-28">
           <span className="absolute inset-x-0 bottom-0 h-1 bg-accent" />
         </div>
         <div className="relative z-10 px-5 pb-5">
@@ -123,6 +124,7 @@ export default function ProfilePage() {
                 <ReportButton
                   target={{ type: "user", path: `users/${uid}`, authorId: uid }}
                 />
+                <NameFixButton user={user} />
               </div>
             )}
           </div>

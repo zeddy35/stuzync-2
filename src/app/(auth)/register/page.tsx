@@ -76,7 +76,9 @@ export default function RegisterPage() {
         createdAt: serverTimestamp(),
       });
 
-      await sendEmailVerification(cred.user);
+      await sendEmailVerification(cred.user, {
+        url: `${window.location.origin}/feed`,
+      });
       router.replace("/verify");
     } catch (err) {
       setError(authErrorMessage(err, t));

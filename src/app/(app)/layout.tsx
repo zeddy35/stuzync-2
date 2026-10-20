@@ -27,6 +27,7 @@ import { useI18n } from "@/i18n/provider";
 import { logResearchEvent } from "@/lib/research";
 import { cn } from "@/lib/cn";
 import { Logo } from "@/components/logo";
+import { SplashScreen } from "@/components/splash-screen";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -59,13 +60,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     void logResearchEvent(user.uid, profile.researchConsent, "session_start");
   }, [user, profile]);
 
-  if (loading || !user?.emailVerified) {
-    return (
-      <div className="grid min-h-dvh place-items-center text-sm text-muted">
-        {t.common.loading}
-      </div>
-    );
-  }
+  if (loading || !user?.emailVerified) return <SplashScreen />;
 
   const nav = [
     { href: "/feed", label: t.nav.feed, icon: House },

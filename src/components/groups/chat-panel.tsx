@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
   useEffect,
   useMemo,
@@ -55,6 +56,7 @@ export function ChatPanel({
   const { t, locale } = useI18n();
   const c = t.groups.chat;
   const ch = t.groups.channels;
+  const confirm = useConfirm();
   const admin = isGroupAdmin(group, profile.uid);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [active, setActive] = useState<string | null>(null); // null = genel
@@ -166,7 +168,7 @@ export function ChatPanel({
   }
 
   async function removeChannel(x: Channel) {
-    if (!confirm(ch.removeConfirm(x.name))) return;
+    if (!(await confirm(ch.removeConfirm(x.name)))) return;
     try {
       await deleteChannel(group.id, x.id);
       setActive(null);
@@ -396,7 +398,8 @@ export function ChatPanel({
                             aria-label={ch.deleteMessage}
                             title={ch.deleteMessage}
                             onClick={async () => {
-                              if (!confirm(ch.deleteMessageConfirm)) return;
+                              if (!(await confirm(ch.deleteMessageConfirm)))
+                                return;
                               try {
                                 await deleteMessage(group.id, active, m.id);
                               } catch (err) {

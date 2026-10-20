@@ -1189,3 +1189,149 @@ describe("takip ve topluluk takibi", () => {
     await assertFails(getDoc(doc(db(ayse), "groups/g1/messages/m1")));
   });
 });
+
+describe("onaylı katılım ve gizli topluluk", () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "groups", "gq"), {
+        name: "Takım",
+        type: "community",
+        university: "adu",
+        ownerId: "ali",
+        memberIds: ["ali"],
+        joinMode: "approval",
+        joinQuestions: ["Neden katılmak istiyorsun?"],
+        createdAt: new Date(),
+      }),
+    );
+  });
+
+  it("onaylı grupta kendini ekleyemez, istek gönderebilir", async () => {
+    await assertFails(
+      updateDoc(doc(db(ayse), "groups", "gq"), { memberIds: ["ali", "ayse"] }),
+    );
+    await assertSucceeds(
+      setDoc(doc(db(ayse), "groups/gq/joinRequests/ayse"), {
+        displayName: "ayse",
+        answers: ["Yazılım ekibi için"],
+        status: "pending",
+        createdAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it("isteği sadece kurucu/yönetici onaylar", async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "groups/gq/joinRequests/ayse"), {
+        displayName: "ayse",
+        answers: [],
+        status: "pending",
+        createdAt: new Date(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(db(ayse), "groups/gq/joinRequests/ayse"), {
+        status: "approved",
+        decidedBy: "ayse",
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(db(ali), "groups/gq/joinRequests/ayse"), {
+        status: "approved",
+        decidedBy: "ali",
+      }),
+    );
+  });
+
+  it("gizlenen topluluğa katılınamaz", async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      updateDoc(doc(ctx.firestore(), "groups", "g1"), { hidden: true }),
+    );
+    await assertFails(
+      updateDoc(doc(db(ayse), "groups", "g1"), {
+        memberIds: arrayUnion("ayse"),
+      }),
+    );
+  });
+});
+
+describe("tepkiler (emoji)", () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "posts/r1"), {
+        authorId: "ali",
+        authorName: "ali",
+        university: "adu",
+        text: "Tepki testi",
+        likedBy: [],
+        commentCount: 0,
+        hidden: false,
+        createdAt: new Date(),
+      });
+    });
+  });
+
+  it("kendi tepkisini bırakır, değiştirir ve kaldırır", async () => {
+    const ref = doc(db(ayse), "posts/r1");
+    await assertSucceeds(
+      updateDoc(ref, { likedBy: arrayUnion("ayse"), "reactions.ayse": "haha" }),
+    );
+    await assertSucceeds(updateDoc(ref, { "reactions.ayse": "celebrate" }));
+    await assertSucceeds(
+      updateDoc(ref, { likedBy: [], "reactions.ayse": deleteField() }),
+    );
+  });
+
+  it("başkasının tepkisini yazamaz, listede olmayan tepki veremez", async () => {
+    const ref = doc(db(ayse), "posts/r1");
+    await assertFails(
+      updateDoc(ref, { likedBy: arrayUnion("ali"), "reactions.ali": "love" }),
+    );
+    await assertFails(
+      updateDoc(ref, { likedBy: arrayUnion("ayse"), "reactions.ayse": "💩" }),
+    );
+    // Beğenmeden tepki olmaz
+    await assertFails(updateDoc(ref, { "reactions.ayse": "wow" }));
+  });
+});
+
+describe("kimlik taklidi: isim kilidi", () => {
+  const mod = { uid: "mod2", email: "mod2@ogr.adu.edu.tr" };
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const fs = ctx.firestore();
+      await setDoc(doc(fs, "users", "mod2"), {
+        uid: "mod2",
+        displayName: "Moderatör",
+        email: mod.email,
+        university: "adu",
+        researchConsent: false,
+        createdAt: new Date(),
+      });
+      await setDoc(doc(fs, "moderators", "mod2"), { university: "adu" });
+    });
+  });
+
+  it("moderatör ismi düzeltip kilitler, öğrenci sonra değiştiremez", async () => {
+    await assertSucceeds(
+      updateDoc(doc(db(mod), "users/ayse"), {
+        displayName: "Ayşe Gerçek",
+        nameLocked: true,
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(db(ayse), "users/ayse"), {
+        displayName: "Armağan Aydoğan",
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(db(ayse), "users/ayse"), { nameLocked: false }),
+    );
+  });
+
+  it("öğrenci başkasının ismini düzeltemez", async () => {
+    await assertFails(
+      updateDoc(doc(db(ali), "users/ayse"), { displayName: "Sahte" }),
+    );
+  });
+});

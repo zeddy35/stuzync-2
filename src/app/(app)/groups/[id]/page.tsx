@@ -1,8 +1,9 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { doc, onSnapshot } from "firebase/firestore";
 import {
   ArrowLeft,
@@ -11,16 +12,18 @@ import {
   LogOut,
   Megaphone,
   MessageSquare,
+  Share2,
   UsersRound,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-provider";
 import { firestore } from "@/lib/firebase/client";
-import { isGroupAdmin, joinGroup, leaveGroup } from "@/lib/groups";
+import { groupInviteUrl, isGroupAdmin, leaveGroup } from "@/lib/groups";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { useI18n } from "@/i18n/provider";
 import type { Group } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { ChatPanel } from "@/components/groups/chat-panel";
+import { JoinAction } from "@/components/groups/join-action";
 import { FollowButton } from "@/components/follow-button";
 import { useFollow, useFollowCounts } from "@/lib/follows";
 import { GroupAvatar } from "@/components/groups/group-avatar";
@@ -47,10 +50,15 @@ export default function GroupPage() {
   const { profile } = useAuth();
   const { t } = useI18n();
   const c = t.groups.chat;
+  const confirm = useConfirm();
   const [group, setGroup] = useState<Group | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<Tab>("messages");
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<Tab>(
+    searchParams.get("tab") === "members" ? "members" : "messages",
+  );
+  const [shared, setShared] = useState(false);
 
   const { following } = useFollow();
   const followsGroup = following.has(`group:${id}`);
@@ -75,20 +83,12 @@ export default function GroupPage() {
     [id],
   );
 
-  async function onJoin() {
-    if (!profile) return;
-    setBusy(true);
-    try {
-      await joinGroup(profile, id);
-    } catch (err) {
-      setError(authErrorMessage(err, t));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function onLeave() {
-    if (!profile || !confirm(c.leaveConfirm)) return;
+    if (
+      !profile ||
+      !(await confirm({ message: c.leaveConfirm, confirmLabel: c.leave }))
+    )
+      return;
     setBusy(true);
     try {
       await leaveGroup(profile, id);
@@ -116,6 +116,9 @@ export default function GroupPage() {
     );
   }
 
+  const canManage = !!profile && isGroupAdmin(group, profile.uid);
+  // Üyeler sekmesi sadece kurucu ve yöneticilere açık
+  const activeTab: Tab = tab === "members" && !canManage ? "messages" : tab;
   const myRole =
     profile && group.ownerId === profile.uid
       ? t.groups.roles.founder
@@ -157,6 +160,31 @@ export default function GroupPage() {
             </p>
           )}
         </div>
+        {isMember && (
+          <Button
+            variant="ghost"
+            className="h-8 px-2.5 text-xs"
+            onClick={async () => {
+              const url = groupInviteUrl(group.id);
+              try {
+                if (navigator.share)
+                  await navigator.share({ title: group.name, url });
+                else {
+                  await navigator.clipboard.writeText(url);
+                  setShared(true);
+                  setTimeout(() => setShared(false), 2000);
+                }
+              } catch {
+                // Paylaşım iptal edildi
+              }
+            }}
+          >
+            <Share2 className="size-4" aria-hidden />
+            <span className="sr-only sm:not-sr-only">
+              {shared ? t.groups.manage.copied : t.groups.manage.share}
+            </span>
+          </Button>
+        )}
         {isMember && group.ownerId !== profile?.uid && (
           <Button
             variant="ghost"
@@ -180,9 +208,7 @@ export default function GroupPage() {
         <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
           <p className="max-w-sm text-sm text-muted">{c.joinToSee}</p>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <Button onClick={onJoin} disabled={busy} className="h-9 px-4">
-              {busy ? t.groups.joining : c.joinGroup}
-            </Button>
+            {profile && <JoinAction group={group} profile={profile} />}
             <FollowButton target={`group:${group.id}`} />
           </div>
           <p className="max-w-sm text-xs text-muted">{t.follow.groupHint}</p>
@@ -197,13 +223,9 @@ export default function GroupPage() {
                 target={`group:${group.id}`}
                 className="px-3 py-1 text-xs"
               />
-              <Button
-                onClick={onJoin}
-                disabled={busy}
-                className="h-8 px-3 text-xs"
-              >
-                {busy ? t.groups.joining : c.joinGroup}
-              </Button>
+              {profile && (
+                <JoinAction group={group} profile={profile} compact />
+              )}
             </div>
           </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background/60 px-3 sm:px-4">
@@ -221,34 +243,36 @@ export default function GroupPage() {
             role="tablist"
             className="flex gap-1 overflow-x-auto border-b border-line px-2 sm:px-3"
           >
-            {TABS.map(({ key, icon: Icon }) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={tab === key}
-                onClick={() => setTab(key)}
-                className={cn(
-                  "-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-medium outline-none transition-colors focus-visible:bg-brand-soft",
-                  tab === key
-                    ? "border-brand text-brand"
-                    : "border-transparent text-muted hover:text-foreground",
-                )}
-              >
-                <Icon className="size-4" aria-hidden />
-                {t.groups.tabs[key]}
-              </button>
-            ))}
+            {TABS.filter((x) => x.key !== "members" || canManage).map(
+              ({ key, icon: Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === key}
+                  onClick={() => setTab(key)}
+                  className={cn(
+                    "-mb-px flex items-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-sm font-medium outline-none transition-colors focus-visible:bg-brand-soft",
+                    activeTab === key
+                      ? "border-brand text-brand"
+                      : "border-transparent text-muted hover:text-foreground",
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden />
+                  {t.groups.tabs[key]}
+                </button>
+              ),
+            )}
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col bg-background/60 px-3 sm:px-4">
-            {tab === "messages" ? (
+            {activeTab === "messages" ? (
               <ChatPanel group={group} profile={profile} />
-            ) : tab === "announcements" ? (
+            ) : activeTab === "announcements" ? (
               <AnnouncementsPanel group={group} profile={profile} />
-            ) : tab === "events" ? (
+            ) : activeTab === "events" ? (
               <EventsPanel group={group} profile={profile} />
-            ) : tab === "files" ? (
+            ) : activeTab === "files" ? (
               <FilesPanel groupId={id} profile={profile} />
             ) : (
               <MembersPanel group={group} profile={profile} />

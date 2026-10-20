@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useEffect, useState, type FormEvent } from "react";
 import { onSnapshot, orderBy, query } from "firebase/firestore";
 import { Briefcase, Pencil, Plus, Trash2 } from "lucide-react";
@@ -37,6 +38,7 @@ export function ExperienceSection({
 }) {
   const { t, locale } = useI18n();
   const p = t.profilePage;
+  const confirm = useConfirm();
   const [items, setItems] = useState<Experience[] | null>(null);
   const [editing, setEditing] = useState<Experience | "new" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +54,7 @@ export function ExperienceSection({
   );
 
   async function remove(e: Experience) {
-    if (!confirm(p.removeConfirm)) return;
+    if (!(await confirm(p.removeConfirm))) return;
     try {
       await deleteExperience(uid, e.id);
     } catch (err) {

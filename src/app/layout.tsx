@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/contexts/auth-provider";
 import { I18nProvider } from "@/i18n/provider";
 import { OfflineBanner } from "@/components/offline-banner";
+import { ConfirmProvider } from "@/components/ui/confirm-dialog";
 // Fontlar npm üzerinden kendi sunucumuzdan servis edilir (Google'a istek yok, KVKK dostu).
 import "@fontsource-variable/inter";
 import "@fontsource-variable/bricolage-grotesque";
@@ -28,7 +29,9 @@ export default function RootLayout({
       <body className="min-h-dvh antialiased">
         <I18nProvider>
           <OfflineBanner />
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            <ConfirmProvider>{children}</ConfirmProvider>
+          </AuthProvider>
         </I18nProvider>
       </body>
     </html>

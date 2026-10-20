@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { checkAll } from "@/lib/moderation/word-filter";
 import { isGroupAdmin } from "@/lib/groups";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -29,6 +30,7 @@ export function AnnouncementsPanel({
   profile: UserProfile;
 }) {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const a = t.announcements;
   const isOwner = isGroupAdmin(group, profile.uid);
   const [items, setItems] = useState<Announcement[] | null>(null);
@@ -73,7 +75,7 @@ export function AnnouncementsPanel({
   }
 
   async function onDelete(item: Announcement) {
-    if (!confirm(a.deleteConfirm)) return;
+    if (!(await confirm(a.deleteConfirm))) return;
     try {
       await deleteAnnouncement(group.id, item.id);
     } catch (err) {

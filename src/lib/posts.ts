@@ -13,13 +13,20 @@ import {
   where,
   writeBatch,
   deleteDoc,
+  deleteField,
   type DocumentData,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { firestore } from "@/lib/firebase/client";
 import type { Mention } from "@/lib/mentions";
 import { logResearchEvent } from "@/lib/research";
-import type { Comment, Post, PostAttachment, UserProfile } from "@/lib/types";
+import type {
+  Comment,
+  Post,
+  PostAttachment,
+  ReactionType,
+  UserProfile,
+} from "@/lib/types";
 
 export const POST_MAX = 2000;
 export const COMMENT_MAX = 1000;
@@ -115,12 +122,36 @@ export async function setPostOfficial(
 }
 
 export async function toggleLike(profile: UserProfile, post: Post) {
-  const liked = post.likedBy.includes(profile.uid);
+  await setReaction(
+    profile,
+    post,
+    post.likedBy.includes(profile.uid) ? null : "love",
+  );
+}
+
+/** Tepki bırakır, değiştirir ya da (null) kaldırır. Beğeni sayısı likedBy'dan gelir. */
+export async function setReaction(
+  profile: UserProfile,
+  post: Post,
+  type: ReactionType | null,
+) {
+  const had = post.likedBy.includes(profile.uid);
   await updateDoc(doc(firestore(), "posts", post.id), {
-    likedBy: liked ? arrayRemove(profile.uid) : arrayUnion(profile.uid),
+    likedBy: type ? arrayUnion(profile.uid) : arrayRemove(profile.uid),
+    [`reactions.${profile.uid}`]: type ?? deleteField(),
   });
-  if (!liked)
+  if (type && !had)
     void logResearchEvent(profile.uid, profile.researchConsent, "post_liked");
+}
+
+/** Tepki özeti: en çok kullanılan emojiler (eski beğeniler ❤️ sayılır). */
+export function reactionSummary(post: Post) {
+  const counts = new Map<ReactionType, number>();
+  for (const uid of post.likedBy) {
+    const r = post.reactions?.[uid] ?? "love";
+    counts.set(r, (counts.get(r) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([r]) => r);
 }
 
 /** Kendi gönderisinin metnini düzenler. Yapay zeka denetimi yeni metni tekrar tarar. */

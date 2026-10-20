@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onSnapshot, type DocumentData } from "firebase/firestore";
@@ -20,6 +21,7 @@ import {
   bannedUsersQuery,
   canHide,
   hideContent,
+  unhideContent,
   loadTarget,
   openReportsQuery,
   removeContent,
@@ -66,6 +68,7 @@ export default function ModerationPage() {
   const { t, locale } = useI18n();
   const m = t.moderation;
   const p = m.panel;
+  const confirm = useConfirm();
   const [reports, setReports] = useState<Report[] | null>(null);
   const [targets, setTargets] = useState<Record<string, DocumentData | null>>(
     {},
@@ -123,12 +126,17 @@ export default function ModerationPage() {
     action: "hide" | "remove" | "ban" | "dismiss" | "removePhoto",
   ) {
     if (!profile) return;
-    if (action === "remove" && !confirm(p.confirmRemove)) return;
-    if (action === "ban" && !confirm(p.confirmBan)) return;
+    if (action === "remove" && !(await confirm(p.confirmRemove))) return;
+    if (
+      action === "ban" &&
+      !(await confirm({ message: p.confirmBan, confirmLabel: p.ban }))
+    )
+      return;
     setBusy(c.path);
     setError(null);
     try {
-      const authorId = c.reports[0].targetAuthorId;
+      const first0 = c.reports[0];
+      const authorId = first0.targetAuthorId;
       if (action === "hide") await hideContent(c.path);
       if (action === "removePhoto") await removeAvatar(authorId);
       if (action === "remove" && c.target)
@@ -139,6 +147,13 @@ export default function ModerationPage() {
         if (canHide(c.reports[0].targetType) && c.target)
           await hideContent(c.path);
       }
+      // Yoksay: yapay zekanın gizlediği topluluğu geri aç
+      if (
+        action === "dismiss" &&
+        first0.targetType === "group" &&
+        c.target?.hidden
+      )
+        await unhideContent(c.path);
       await resolveReports(
         c.reports,
         profile.uid,

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { onSnapshot } from "firebase/firestore";
 import {
@@ -204,6 +205,7 @@ export function DiscoverColumn({
   groups?: Group[] | null;
 }) {
   const { groups } = useFeedGroups(profile);
+  const router = useRouter();
   const { t, locale } = useI18n();
   const h = t.feed.home;
   const names = useMemo(
@@ -231,7 +233,7 @@ export function DiscoverColumn({
     [profile],
   );
   const suggestions = (all ?? [])
-    .filter((g) => !g.memberIds.includes(profile.uid))
+    .filter((g) => !g.memberIds.includes(profile.uid) && !g.hidden)
     .slice(0, 3);
 
   const day = new Intl.DateTimeFormat(locale, { day: "numeric" });
@@ -336,6 +338,9 @@ export function DiscoverColumn({
                   type="button"
                   disabled={joining === g.id || profile.banned}
                   onClick={async () => {
+                    // Onaylı topluluklarda sorular sayfada cevaplanır
+                    if (g.joinMode === "approval")
+                      return router.push(`/groups/${g.id}`);
                     setJoining(g.id);
                     try {
                       await joinGroup(profile, g.id);

@@ -10,6 +10,10 @@ const tr = {
   },
   common: {
     loading: "Yükleniyor...",
+    confirmTitle: "Emin misin?",
+    confirmYes: "Devam et",
+    confirmDelete: "Sil",
+    cancel: "Vazgeç",
     logout: "Çıkış",
     homeAria: "StuZync ana sayfa",
     offline:
@@ -115,6 +119,31 @@ const tr = {
       errName: "Adını ve soyadını gir.",
       errEmail: "Sadece .edu.tr uzantılı üniversite e-postaları kabul edilir.",
       errPassword: "Şifre en az 8 karakter olmalı.",
+    },
+    action: {
+      checking: "Bağlantı kontrol ediliyor...",
+      verifiedTitle: "E-postan doğrulandı 🎉",
+      verifiedText: "Hesabın hazır. Kampüsüne katılmak için devam et.",
+      continue: "StuZync'e devam et",
+      resetTitle: "Yeni şifreni belirle",
+      resetFor: (email: string) => `${email} hesabı için`,
+      newPassword: "Yeni şifre",
+      newPasswordAgain: "Yeni şifre (tekrar)",
+      mismatch: "Şifreler aynı değil.",
+      tooShort: "Şifre en az 8 karakter olmalı.",
+      save: "Şifreyi kaydet",
+      saving: "Kaydediliyor...",
+      resetDoneTitle: "Şifren değiştirildi ✓",
+      resetDoneText: "Yeni şifrenle giriş yapabilirsin.",
+      login: "Giriş yap",
+      recoveredTitle: "E-posta adresin geri alındı",
+      recoveredText:
+        "Hesabının e-posta adresi eski haline döndü. Bu değişikliği sen yapmadıysan şifreni de hemen değiştir.",
+      invalidTitle: "Bağlantı geçersiz ya da süresi dolmuş",
+      invalidText:
+        "Bu bağlantı daha önce kullanılmış ya da süresi geçmiş olabilir. Yeni bir bağlantı isteyebilirsin.",
+      newLink: "Yeni bağlantı iste",
+      backHome: "Ana sayfaya dön",
     },
     verify: {
       title: "E-postanı doğrula",
@@ -238,6 +267,44 @@ const tr = {
       deleteMessage: "Mesajı sil",
       deleteMessageConfirm: "Bu mesaj silinsin mi?",
     },
+    manage: {
+      invite: "Davet linki ve QR",
+      inviteHint:
+        "Linki paylaş ya da QR kodu afişe, slayta koy. Okutan kişi topluluk sayfasına gelir.",
+      copy: "Linki kopyala",
+      copied: "Kopyalandı ✓",
+      downloadQr: "QR'ı indir",
+      share: "Paylaş",
+      joinMode: "Katılım şekli",
+      open: "Herkes katılabilir",
+      openHint: "Katıl'a basan direkt üye olur.",
+      approval: "Sorular + yönetici onayı",
+      approvalHint:
+        "Katılmak isteyen soruları cevaplar, sen ya da yöneticiler onaylarsınız.",
+      questions: "Katılım soruları (en fazla 5)",
+      questionPlaceholder: (n: number) => `${n}. soru, ör. Hangi bölümdesin?`,
+      addQuestion: "Soru ekle",
+      saveJoin: "Katılım ayarlarını kaydet",
+      requests: (n: number) => `Katılım istekleri (${n})`,
+      noRequests: "Bekleyen istek yok.",
+      approve: "Onayla",
+      reject: "Reddet",
+      danger: "Tehlikeli bölge",
+      deleteGroup: "Grubu sil",
+      deleteHint:
+        "Grup; mesajları, kanalları, duyuruları, etkinlikleri ve dosyalarıyla kalıcı olarak silinir.",
+      deleteConfirm: (name: string) =>
+        `"${name}" kalıcı olarak silinsin mi? Bu işlem geri alınamaz.`,
+      requestJoin: "Katılma isteği gönder",
+      requestTitle: "Katılmadan önce birkaç soru",
+      requestSend: "İsteği gönder",
+      requestPending:
+        "İsteğin yöneticilere iletildi. Onaylanınca bildirim alacaksın.",
+      cancelRequest: "İsteği geri çek",
+      answerRequired: "Lütfen tüm soruları cevapla.",
+      hiddenNotice:
+        "Bu topluluk inceleme altında. Şu an yeni üye kabul etmiyor.",
+    },
     roles: {
       founder: "Kurucu",
       admin: "Yönetici",
@@ -315,6 +382,15 @@ const tr = {
     empty: "Henüz gönderi yok. İlk paylaşımı sen yap ✨",
     like: "Beğen",
     likes: (n: number) => `${n} beğeni`,
+    reactTitle: "Tepki bırak",
+    reactions: {
+      love: "Bayıldım",
+      like: "Beğen",
+      haha: "Komik",
+      wow: "Şaşırdım",
+      celebrate: "Tebrikler",
+      insightful: "Faydalı",
+    },
     comments: (n: number) => (n === 0 ? "Yorum yap" : `${n} yorum`),
     commentPlaceholder: "Yorum yaz...",
     reply: "Yanıtla",
@@ -398,9 +474,19 @@ const tr = {
       harassment: "Taciz ya da zorbalık",
       hate: "Nefret söylemi",
       inappropriate: "Uygunsuz içerik (cinsel, şiddet)",
+      impersonation: "Kimlik taklidi / sahte isim",
       other: "Diğer",
     },
     notePlaceholder: "İstersen kısa bir açıklama ekle (isteğe bağlı)",
+    nameFix: {
+      button: "İsmi düzelt",
+      title: "İsmi düzelt (kimlik taklidi)",
+      hint: "Başkasının adını kullanan hesabın adını, okul e-postasındaki gerçek adla değiştir.",
+      lock: "İsmi kilitle (öğrenci değiştiremesin)",
+      save: "Kaydet",
+      lockedNotice:
+        "Adın bir moderatör tarafından düzeltildi ve kilitlendi. Değişiklik için destekle iletişime geç.",
+    },
     send: "Bildirimi gönder",
     sending: "Gönderiliyor...",
     sent: "Teşekkürler, bildirimin moderatörlere iletildi.",
@@ -572,6 +658,11 @@ const tr = {
     dm: (name: string) => `${name} sana mesaj gönderdi`,
     mention: (name: string) => `${name} senden bahsetti`,
     reply: (name: string) => `${name} yorumuna yanıt verdi`,
+    joinRequest: (name: string, group: string) =>
+      `${name}, ${group} grubuna katılmak istiyor`,
+    joinApproved: (group: string) => `${group} grubuna kabul edildin 🎉`,
+    joinRejected: (group: string) =>
+      `${group} grubuna katılma isteğin onaylanmadı`,
     follow: (name: string, connected: boolean) =>
       connected
         ? `${name} ile artık bağlantısınız 🤝`
@@ -649,6 +740,10 @@ const en: Dictionary = {
   },
   common: {
     loading: "Loading...",
+    confirmTitle: "Are you sure?",
+    confirmYes: "Continue",
+    confirmDelete: "Delete",
+    cancel: "Cancel",
     logout: "Log out",
     homeAria: "StuZync home",
     offline: "You're offline. Your changes will be sent when you reconnect.",
@@ -752,6 +847,31 @@ const en: Dictionary = {
       errName: "Enter your full name.",
       errEmail: "Only .edu.tr university emails are accepted.",
       errPassword: "Password must be at least 8 characters.",
+    },
+    action: {
+      checking: "Checking your link...",
+      verifiedTitle: "Your email is verified 🎉",
+      verifiedText: "Your account is ready. Continue to join your campus.",
+      continue: "Continue to StuZync",
+      resetTitle: "Set a new password",
+      resetFor: (email: string) => `For ${email}`,
+      newPassword: "New password",
+      newPasswordAgain: "New password (again)",
+      mismatch: "Passwords don't match.",
+      tooShort: "Password must be at least 8 characters.",
+      save: "Save password",
+      saving: "Saving...",
+      resetDoneTitle: "Password changed ✓",
+      resetDoneText: "You can now log in with your new password.",
+      login: "Log in",
+      recoveredTitle: "Your email address was restored",
+      recoveredText:
+        "Your account email was changed back. If you didn't make this change, update your password right away.",
+      invalidTitle: "Link is invalid or expired",
+      invalidText:
+        "This link may have been used already or expired. You can request a new one.",
+      newLink: "Request a new link",
+      backHome: "Back to home",
     },
     verify: {
       title: "Verify your email",
@@ -873,6 +993,45 @@ const en: Dictionary = {
       deleteMessage: "Delete message",
       deleteMessageConfirm: "Delete this message?",
     },
+    manage: {
+      invite: "Invite link and QR",
+      inviteHint:
+        "Share the link or put the QR on a poster or slide. Scanning opens the community page.",
+      copy: "Copy link",
+      copied: "Copied ✓",
+      downloadQr: "Download QR",
+      share: "Share",
+      joinMode: "How people join",
+      open: "Anyone can join",
+      openHint: "Tapping Join makes them a member right away.",
+      approval: "Questions + admin approval",
+      approvalHint:
+        "People answer your questions; you or your admins approve them.",
+      questions: "Join questions (up to 5)",
+      questionPlaceholder: (n: number) =>
+        `Question ${n}, e.g. Which department are you in?`,
+      addQuestion: "Add question",
+      saveJoin: "Save join settings",
+      requests: (n: number) => `Join requests (${n})`,
+      noRequests: "No pending requests.",
+      approve: "Approve",
+      reject: "Reject",
+      danger: "Danger zone",
+      deleteGroup: "Delete group",
+      deleteHint:
+        "The group is permanently deleted with its messages, channels, announcements, events and files.",
+      deleteConfirm: (name: string) =>
+        `Permanently delete "${name}"? This can't be undone.`,
+      requestJoin: "Request to join",
+      requestTitle: "A few questions before you join",
+      requestSend: "Send request",
+      requestPending:
+        "Your request was sent to the admins. You'll be notified once approved.",
+      cancelRequest: "Withdraw request",
+      answerRequired: "Please answer all questions.",
+      hiddenNotice:
+        "This community is under review and isn't accepting new members.",
+    },
     roles: {
       founder: "Founder",
       admin: "Admin",
@@ -950,6 +1109,15 @@ const en: Dictionary = {
     empty: "No posts yet. Be the first to share something ✨",
     like: "Like",
     likes: (n: number) => `${n} ${n === 1 ? "like" : "likes"}`,
+    reactTitle: "React",
+    reactions: {
+      love: "Love",
+      like: "Like",
+      haha: "Funny",
+      wow: "Wow",
+      celebrate: "Celebrate",
+      insightful: "Insightful",
+    },
     comments: (n: number) =>
       n === 0 ? "Comment" : `${n} ${n === 1 ? "comment" : "comments"}`,
     commentPlaceholder: "Write a comment...",
@@ -1034,9 +1202,19 @@ const en: Dictionary = {
       harassment: "Harassment or bullying",
       hate: "Hate speech",
       inappropriate: "Inappropriate content (sexual, violent)",
+      impersonation: "Impersonation / fake name",
       other: "Other",
     },
     notePlaceholder: "Add a short note if you like (optional)",
+    nameFix: {
+      button: "Fix name",
+      title: "Fix name (impersonation)",
+      hint: "Replace the name of an account using someone else's name with the real name from the school email.",
+      lock: "Lock the name (student can't change it)",
+      save: "Save",
+      lockedNotice:
+        "Your name was corrected and locked by a moderator. Contact support to change it.",
+    },
     send: "Send report",
     sending: "Sending...",
     sent: "Thanks, your report was sent to the moderators.",
@@ -1205,6 +1383,11 @@ const en: Dictionary = {
     dm: (name: string) => `${name} sent you a message`,
     mention: (name: string) => `${name} mentioned you`,
     reply: (name: string) => `${name} replied to your comment`,
+    joinRequest: (name: string, group: string) =>
+      `${name} wants to join ${group}`,
+    joinApproved: (group: string) => `You were accepted into ${group} 🎉`,
+    joinRejected: (group: string) =>
+      `Your request to join ${group} was not approved`,
     follow: (name: string, connected: boolean) =>
       connected
         ? `You and ${name} are now connected 🤝`

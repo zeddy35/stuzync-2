@@ -49,13 +49,44 @@ const PREFIX_ROOTS = [
 ];
 
 /** Kelimenin İÇİNDE geçse bile engellenir (motherfucker, kıorospu vb.); masum kelimelerde geçmeyen kökler. */
-const SUBSTRING_ROOTS = ["fuck", "nigger", "faggot", "orospu", "siktir", "pezevenk"];
+const SUBSTRING_ROOTS = [
+  "fuck",
+  "nigger",
+  "faggot",
+  "orospu",
+  "siktir",
+  "pezevenk",
+];
 
 /** Sadece TAM kelime olarak engellenir (başka kelimelerin içinde/başında geçebildiği için). */
-const EXACT_WORDS = ["amk", "aq", "amq", "sik", "oç", "mk", "shit", "fag"];
+const EXACT_WORDS = [
+  "amk",
+  "aq",
+  "amq",
+  "sik",
+  "sikim",
+  "sikem",
+  "sikiyim",
+  "sikicem",
+  "sikiş",
+  "sikis",
+  "oç",
+  "mk",
+  "shit",
+  "fag",
+];
 
 /** Boşluk/nokta ile bölünerek yazılsa bile (o.r.o.s.p.u) yakalanacak uzun kökler. */
-const SPACED_ROOTS = ["orospu", "siktir", "pezevenk", "yarak", "amcık", "fuck", "nigger", "faggot"];
+const SPACED_ROOTS = [
+  "orospu",
+  "siktir",
+  "pezevenk",
+  "yarak",
+  "amcık",
+  "fuck",
+  "nigger",
+  "faggot",
+];
 
 const LEET: Record<string, string> = {
   "0": "o",
@@ -88,9 +119,12 @@ export function checkText(text: string): FilterResult {
   const norm = (w: string) => normalizeForFilter(w);
 
   for (const token of tokenize(normalized)) {
-    if (EXACT_WORDS.some((w) => token === norm(w))) return { ok: false, match: token };
-    if (PREFIX_ROOTS.some((r) => token.startsWith(norm(r)))) return { ok: false, match: token };
-    if (SUBSTRING_ROOTS.some((r) => token.includes(norm(r)))) return { ok: false, match: token };
+    if (EXACT_WORDS.some((w) => token === norm(w)))
+      return { ok: false, match: token };
+    if (PREFIX_ROOTS.some((r) => token.startsWith(norm(r))))
+      return { ok: false, match: token };
+    if (SUBSTRING_ROOTS.some((r) => token.includes(norm(r))))
+      return { ok: false, match: token };
   }
 
   // "o r o s p u", "s.i.k.t.i.r" gibi bölünmüş yazımlar

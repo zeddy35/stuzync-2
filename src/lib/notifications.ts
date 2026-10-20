@@ -24,7 +24,10 @@ export type NotificationType =
   | "dm"
   | "mention"
   | "reply"
-  | "follow";
+  | "follow"
+  | "join_request"
+  | "join_approved"
+  | "join_rejected";
 
 export interface AppNotification {
   id: string;

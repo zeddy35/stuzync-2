@@ -99,3 +99,100 @@ h3 {
   color: var(--brand);
   text-decoration: underline;
 }
+
+/* ---------- Yükleme ekranı: soldan sağa beliren StuZync ---------- */
+.stz-splash {
+  display: inline-block;
+  -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent 75%);
+  mask-image: linear-gradient(90deg, #000 45%, transparent 75%);
+  -webkit-mask-size: 300% 100%;
+  mask-size: 300% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  animation: stz-reveal 1.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.stz-splash svg {
+  transform-origin: center;
+  animation: stz-bolt 1.6s ease-in-out 1.1s infinite;
+}
+.stz-splash-bar {
+  position: relative;
+  display: block;
+  width: 7rem;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+.stz-splash-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--brand);
+  animation: stz-bar 1.2s ease-in-out infinite;
+}
+@keyframes stz-reveal {
+  from {
+    opacity: 0;
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+    transform: none;
+  }
+}
+@keyframes stz-bolt {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: none;
+  }
+  50% {
+    transform: scale(1.12);
+    filter: drop-shadow(0 0 6px rgb(245 158 11 / 0.55));
+  }
+}
+@keyframes stz-bar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stz-splash,
+  .stz-splash svg,
+  .stz-splash-bar::after {
+    animation: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
+/* Tepki seçici: yukarı doğru yumuşak açılış */
+@keyframes stz-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.stz-pop {
+  animation: stz-pop 160ms ease-out;
+  transform-origin: bottom left;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stz-pop {
+    animation: none;
+  }
+}

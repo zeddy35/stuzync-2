@@ -9,7 +9,12 @@ import {
   type DocumentData,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
-import { deleteObject, getDownloadURL, ref, uploadBytesResumable } from "firebase/storage";
+import {
+  deleteObject,
+  getDownloadURL,
+  ref,
+  uploadBytesResumable,
+} from "firebase/storage";
 import { firestore, storage } from "@/lib/firebase/client";
 import { logResearchEvent } from "@/lib/research";
 import type { SharedFile, UserProfile } from "@/lib/types";
@@ -60,12 +65,17 @@ export function validateFile(file: File): FileValidationError {
   return null;
 }
 
-export function toSharedFile(snap: QueryDocumentSnapshot<DocumentData>): SharedFile {
+export function toSharedFile(
+  snap: QueryDocumentSnapshot<DocumentData>,
+): SharedFile {
   return { id: snap.id, ...(snap.data() as Omit<SharedFile, "id">) };
 }
 
 export function filesQuery(groupId: string) {
-  return query(collection(firestore(), "groups", groupId, "files"), orderBy("createdAt", "desc"));
+  return query(
+    collection(firestore(), "groups", groupId, "files"),
+    orderBy("createdAt", "desc"),
+  );
 }
 
 /**
@@ -109,7 +119,12 @@ export function uploadFile(
             moderation: contentType.startsWith("image/") ? "pending" : "none",
             createdAt: serverTimestamp(),
           });
-          void logResearchEvent(profile.uid, profile.researchConsent, "file_shared", groupId);
+          void logResearchEvent(
+            profile.uid,
+            profile.researchConsent,
+            "file_shared",
+            groupId,
+          );
           resolve();
         } catch (err) {
           await deleteObject(objectRef).catch(() => undefined);

@@ -3,7 +3,10 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { sendPasswordResetEmail, signInWithEmailAndPassword } from "firebase/auth";
+import {
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+} from "firebase/auth";
 import { firebaseAuth } from "@/lib/firebase/client";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { useAuth } from "@/contexts/auth-provider";
@@ -50,7 +53,9 @@ export default function LoginPage() {
     try {
       const auth = firebaseAuth();
       auth.languageCode = locale;
-      await sendPasswordResetEmail(auth, email.trim().toLowerCase());
+      await sendPasswordResetEmail(auth, email.trim().toLowerCase(), {
+        url: `${window.location.origin}/login`,
+      });
       setInfo(s.resetSent);
     } catch (err) {
       setError(authErrorMessage(err, t));
@@ -103,7 +108,10 @@ export default function LoginPage() {
 
       <p className="mt-6 text-center text-sm text-muted">
         {s.noAccount}{" "}
-        <Link href="/register" className="font-semibold text-brand hover:underline">
+        <Link
+          href="/register"
+          className="font-semibold text-brand hover:underline"
+        >
           {s.toRegister}
         </Link>
       </p>

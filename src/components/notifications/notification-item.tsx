@@ -6,10 +6,13 @@ import {
   Bell,
   CalendarDays,
   CornerDownRight,
+  DoorClosed,
+  DoorOpen,
   Heart,
   Megaphone,
   MessageCircle,
   MessagesSquare,
+  PartyPopper,
   ShieldCheck,
   UserPlus,
   X,
@@ -34,6 +37,9 @@ const ICON = {
   mention: AtSign,
   reply: CornerDownRight,
   follow: UserPlus,
+  join_request: DoorOpen,
+  join_approved: PartyPopper,
+  join_rejected: DoorClosed,
 } as const;
 
 export function useNotificationTitle() {
@@ -56,7 +62,13 @@ export function useNotificationTitle() {
                   ? n.reply(x.actorName)
                   : x.type === "follow"
                     ? n.follow(x.actorName, x.text === "connection")
-                    : n.groupAdmin(x.groupName ?? "");
+                    : x.type === "join_request"
+                      ? n.joinRequest(x.actorName, x.groupName ?? "")
+                      : x.type === "join_approved"
+                        ? n.joinApproved(x.groupName ?? "")
+                        : x.type === "join_rejected"
+                          ? n.joinRejected(x.groupName ?? "")
+                          : n.groupAdmin(x.groupName ?? "");
 }
 
 /** Tek bildirim satırı. compact: açılır penceredeki sıkı görünüm. */

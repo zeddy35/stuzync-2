@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onSnapshot } from "firebase/firestore";
@@ -44,6 +45,7 @@ export default function AdminPage() {
   const router = useRouter();
   const { profile, isAdmin } = useAuth();
   const { t, locale } = useI18n();
+  const confirm = useConfirm();
   const a = t.admin;
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [activity, setActivity] = useState<DayActivity[] | null>(null);
@@ -303,10 +305,13 @@ export default function AdminPage() {
                         disabled={disabled}
                         danger={!u.banned}
                         icon={u.banned ? UserCheck : UserX}
-                        onClick={() => {
+                        onClick={async () => {
                           if (
                             !u.banned &&
-                            !confirm(a.confirmBan(u.displayName))
+                            !(await confirm({
+                              message: a.confirmBan(u.displayName),
+                              confirmLabel: a.ban,
+                            }))
                           )
                             return;
                           void run(u.uid, () =>

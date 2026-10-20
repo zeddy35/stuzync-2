@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import Link from "next/link";
 import {
   useEffect,
@@ -58,6 +59,7 @@ export function ChatThread({
   const { profile } = useAuth();
   const { t, locale } = useI18n();
   const d = t.dm;
+  const confirm = useConfirm();
   const dock = variant === "dock";
   const [conv, setConv] = useState<Conversation | null | undefined>(undefined);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
@@ -299,8 +301,8 @@ export function ChatThread({
                             <button
                               type="button"
                               aria-label={d.delete}
-                              onClick={() =>
-                                confirm(d.deleteConfirm) &&
+                              onClick={async () =>
+                                (await confirm(d.deleteConfirm)) &&
                                 void deleteDoc(
                                   doc(
                                     firestore(),

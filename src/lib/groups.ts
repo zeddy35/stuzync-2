@@ -11,6 +11,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   type DocumentData,
@@ -304,3 +305,65 @@ export async function setGroupDescription(
     description: d || deleteField(),
   });
 }
+
+/* ---------------- Onaylı katılım, davet ve silme ---------------- */
+
+export async function setJoinSettings(
+  groupId: string,
+  mode: "open" | "approval",
+  questions: string[],
+) {
+  await updateDoc(doc(firestore(), "groups", groupId), {
+    joinMode: mode,
+    joinQuestions: questions
+      .map((q) => q.trim().slice(0, 200))
+      .filter(Boolean)
+      .slice(0, 5),
+  });
+}
+
+export const joinRequestRef = (groupId: string, uid: string) =>
+  doc(firestore(), "groups", groupId, "joinRequests", uid);
+
+export const joinRequestsQuery = (groupId: string) =>
+  query(
+    collection(firestore(), "groups", groupId, "joinRequests"),
+    orderBy("createdAt", "asc"),
+  );
+
+export async function sendJoinRequest(
+  profile: UserProfile,
+  groupId: string,
+  answers: string[],
+) {
+  await setDoc(joinRequestRef(groupId, profile.uid), {
+    displayName: profile.displayName,
+    answers: answers.map((a) => a.trim().slice(0, 500)).slice(0, 5),
+    status: "pending",
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function cancelJoinRequest(groupId: string, uid: string) {
+  await deleteDoc(joinRequestRef(groupId, uid));
+}
+
+/** Kurucu/yönetici kararı. Onayda kişiyi gruba Cloud Functions ekler. */
+export async function decideJoin(
+  groupId: string,
+  uid: string,
+  status: "approved" | "rejected",
+  me: string,
+) {
+  await updateDoc(joinRequestRef(groupId, uid), { status, decidedBy: me });
+}
+
+/** Grubu kalıcı olarak siler (kurucu). Mesajlar, kanallar, dosyalar Cloud Functions ile temizlenir. */
+export async function deleteGroup(groupId: string) {
+  await deleteDoc(doc(firestore(), "groups", groupId));
+}
+
+export const groupInviteUrl = (groupId: string) =>
+  typeof window === "undefined"
+    ? `/groups/${groupId}`
+    : `${window.location.origin}/groups/${groupId}`;

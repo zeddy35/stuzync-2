@@ -13,6 +13,8 @@ export interface UserProfile {
   researchConsent: boolean;
   /** Moderatörlerce kısıtlandıysa true: içerik üretemez */
   banned?: boolean;
+  /** Moderatör kimlik taklidi nedeniyle ismi düzeltip kilitlediyse true */
+  nameLocked?: boolean;
   /** Yapay zeka onayından sonra Cloud Functions yazar; öğrenci sadece kaldırabilir */
   photoURL?: string;
   /** Son yüklenen fotoğrafın tarama sonucu (Cloud Functions yazar) */
@@ -37,6 +39,12 @@ export interface Group {
   memberIds: string[];
   /** Kurucunun atadığı grup yöneticileri (duyuru, etkinlik, kanal yönetimi) */
   adminIds?: string[];
+  /** "approval": katılmak için sorular cevaplanır, yönetici onaylar */
+  joinMode?: "open" | "approval";
+  /** Onaylı katılımda sorulacak sorular (en fazla 5) */
+  joinQuestions?: string[];
+  /** Moderatör ya da yapay zeka gizlediyse keşifte görünmez, yeni üye alamaz */
+  hidden?: boolean;
   /** Topluluk açıklaması (en fazla 300 karakter) */
   description?: string;
   /** Yapay zeka onaylı fotoğraf (Cloud Functions yazar) */
@@ -101,6 +109,8 @@ export interface Post {
   university: string;
   text: string;
   likedBy: string[];
+  /** uid -> tepki; likedBy'da olup burada olmayan eski beğeniler "love" sayılır */
+  reactions?: Record<string, ReactionType>;
   commentCount: number;
   /** Moderatör ya da yapay zeka tarafından gizlendiyse true */
   hidden: boolean;
@@ -141,7 +151,7 @@ export type ReportTargetType =
   | "group"
   | "experience";
 export type ReportReason =
-  "spam" | "harassment" | "hate" | "inappropriate" | "other";
+  "spam" | "harassment" | "hate" | "inappropriate" | "impersonation" | "other";
 
 /** reports/{reporterId__targetKey} */
 export interface Report {
@@ -222,3 +232,30 @@ export interface Channel {
   createdBy: string;
   createdAt: Timestamp;
 }
+
+/** groups/{groupId}/joinRequests/{uid}: onaylı katılım isteği */
+export interface JoinRequest {
+  uid: string;
+  displayName: string;
+  answers: string[];
+  status: "pending" | "approved" | "rejected";
+  createdAt?: Timestamp;
+}
+
+export const REACTIONS = [
+  "love",
+  "like",
+  "haha",
+  "wow",
+  "celebrate",
+  "insightful",
+] as const;
+export type ReactionType = (typeof REACTIONS)[number];
+export const REACTION_EMOJI: Record<ReactionType, string> = {
+  love: "❤️",
+  like: "👍",
+  haha: "😂",
+  wow: "😮",
+  celebrate: "🎉",
+  insightful: "💡",
+};

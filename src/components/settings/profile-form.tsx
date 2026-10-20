@@ -111,7 +111,13 @@ export function ProfileForm({ profile }: { profile: UserProfile }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={80}
+            disabled={!!profile.nameLocked}
           />
+          {profile.nameLocked && (
+            <p className="-mt-2 text-xs text-muted">
+              {t.moderation.nameFix.lockedNotice}
+            </p>
+          )}
           <Field
             label={s.headlineLabel}
             placeholder={s.headlinePlaceholder}
