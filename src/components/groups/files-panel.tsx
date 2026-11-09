@@ -184,7 +184,8 @@ export function FilesPanel({
                       {file.name}
                     </p>
                     <p className="truncate text-xs text-muted">
-                      {formatBytes(file.size, locale)} · {file.uploaderName}
+                      {formatBytes(file.size, locale)} ·{" "}
+                      {file.uploaderName || t.common.deletedUser}
                       {date ? ` · ${dateFmt.format(date)}` : ""}
                     </p>
                     {file.moderation === "pending" && (

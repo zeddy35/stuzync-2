@@ -3,7 +3,9 @@
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ReportButton } from "@/components/moderation/report-button";
 import { checkText } from "@/lib/moderation/word-filter";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { hideContent } from "@/lib/moderation/reports";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useBlocks } from "@/lib/blocks";
 import { onSnapshot } from "firebase/firestore";
 import {
   BadgeCheck,
@@ -16,6 +18,7 @@ import {
   PinOff,
   SendHorizontal,
   Trash2,
+  EyeOff,
 } from "lucide-react";
 import { OfficialBadge } from "@/components/ui/official-badge";
 import { FollowButton } from "@/components/follow-button";
@@ -61,11 +64,19 @@ export function PostCard({
   const f = t.feed;
   const confirm = useConfirm();
   const mine = post.authorId === profile.uid;
-  const { isAdmin } = useAuth();
+  const { isAdmin, isModerator } = useAuth();
+  // Moderatör başkasının gönderisini/yorumunu doğrudan gizler ya da siler (kurallar izin veriyor).
+  const canModerate = isModerator && !mine;
   const authorMeta = useUserMeta(post.authorId);
   const date = post.createdAt?.toDate();
   const [open, setOpen] = useState(defaultOpen);
-  const [comments, setComments] = useState<Comment[] | null>(null);
+  const [allComments, setComments] = useState<Comment[] | null>(null);
+  const { isHidden } = useBlocks();
+  // Engellenen / engelleyen kişilerin yorumları gösterilmez.
+  const comments = useMemo(
+    () => allComments && allComments.filter((c) => !isHidden(c.authorId)),
+    [allComments, isHidden],
+  );
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -240,10 +251,25 @@ export function PostCard({
             <Pencil className="size-4" aria-hidden />
           </button>
         )}
-        {mine && (
+        {canModerate && (
+          <button
+            type="button"
+            aria-label={t.moderation.panel.hide}
+            title={t.moderation.panel.hide}
+            onClick={async () =>
+              (await confirm(t.moderation.panel.hide + "?")) &&
+              run(() => hideContent(`posts/${post.id}`))
+            }
+            className="grid size-8 place-items-center rounded-lg text-muted hover:bg-line/40 hover:text-foreground"
+          >
+            <EyeOff className="size-4" aria-hidden />
+          </button>
+        )}
+        {(mine || canModerate) && (
           <button
             type="button"
             aria-label={f.delete}
+            title={f.delete}
             onClick={async () =>
               (await confirm(f.deleteConfirm)) && run(() => deletePost(post.id))
             }
@@ -514,6 +540,7 @@ function CommentBubble({
   onError: (msg: string) => void;
   small?: boolean;
 }) {
+  const { isModerator } = useAuth();
   const { t, locale } = useI18n();
   const f = t.feed;
   const confirm = useConfirm();
@@ -534,13 +561,13 @@ function CommentBubble({
               href={`/profile/${c.authorId}`}
               className="truncate text-xs font-semibold hover:text-brand hover:underline"
             >
-              {c.authorName}
+              {c.authorName || t.common.deletedUser}
             </Link>
             <OfficialBadge uid={c.authorId} />
             <p className="text-[11px] text-muted">
               {cd ? relativeTime(cd, locale, f.justNow) : f.justNow}
             </p>
-            {c.authorId === profile.uid && (
+            {(c.authorId === profile.uid || isModerator) && (
               <button
                 type="button"
                 aria-label={f.delete}

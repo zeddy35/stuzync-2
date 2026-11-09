@@ -20,7 +20,7 @@ export function GroupCard({
         <p className="truncate font-semibold hover:underline">{group.name}</p>
         <p className="text-xs text-muted">
           {t.groups.type[group.type]} ·{" "}
-          {t.groups.members(group.memberIds.length)}
+          {t.groups.members(group.memberCount ?? 0)}
         </p>
         {group.description && (
           <p className="mt-0.5 line-clamp-1 text-xs text-muted">

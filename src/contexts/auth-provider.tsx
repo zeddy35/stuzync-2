@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, getDoc, serverTimestamp, writeBatch } from "firebase/firestore";
 import {
   firebaseAuth,
   firestore,
@@ -20,6 +20,8 @@ import type { UserProfile } from "@/lib/types";
 import { isEduTrEmail, universityKeyFromEmail } from "@/lib/edu";
 import { isModerator as checkModerator } from "@/lib/moderation/reports";
 import { isAdmin as checkAdmin } from "@/lib/admin";
+import { getRestriction } from "@/lib/moderation/restrictions";
+import { nameSearchKeys } from "@/lib/search-keys";
 import { installErrorReporter } from "@/lib/error-log";
 
 interface AuthState {
@@ -57,7 +59,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const ref = doc(firestore(), "users", u.uid);
     const snap = await getDoc(ref);
     if (snap.exists()) {
-      setProfile(snap.data() as UserProfile);
+      const data = snap.data() as UserProfile;
+      // Asıl kısıt restrictions/{e-posta} belgesinde; profil alanı eksik kalsa bile arayüz bilsin.
+      const r = u.email ? await getRestriction(u.email) : null;
+      setProfile(
+        r
+          ? {
+              ...data,
+              banned: r.banned || data.banned,
+              nameLocked: r.nameLocked || data.nameLocked,
+            }
+          : data,
+      );
       return;
     }
     // Kendini onarma: kayıt sırasında profil yazılamadıysa (ağ kopması vb.)
@@ -73,14 +86,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const fallbackName = (u.displayName?.trim() || email.split("@")[0])
       .slice(0, 80)
       .padEnd(2, ".");
-    await setDoc(ref, {
+    const batch = writeBatch(firestore());
+    batch.set(ref, {
       uid: u.uid,
       displayName: fallbackName,
-      email,
+      searchKeys: nameSearchKeys(fallbackName),
       university,
       researchConsent: false,
       createdAt: serverTimestamp(),
     });
+    // Gizli belge kayıtta yazıldıysa tekrar yazılmaz (create kuralı ikinci yazımı reddeder).
+    const privRef = doc(firestore(), "users", u.uid, "private", "account");
+    if (!(await getDoc(privRef)).exists()) batch.set(privRef, { email });
+    await batch.commit();
     const fresh = await getDoc(ref);
     setProfile(fresh.exists() ? (fresh.data() as UserProfile) : null);
   }, []);

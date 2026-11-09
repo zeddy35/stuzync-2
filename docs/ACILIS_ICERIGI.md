@@ -59,5 +59,5 @@ Tarihleri kesinleşen gerçek etkinlikleri ilgili grubun **Etkinlikler** sekmesi
 npm run dev:demo
 ```
 
-Java 11+ gerekir. Bilgisayarda emülatörleri açar, örnek kullanıcı/grup/gönderi yükler ve uygulamayı başlatır.
+Java 21+ gerekir. Bilgisayarda emülatörleri açar, örnek kullanıcı/grup/gönderi yükler ve uygulamayı başlatır.
 Giriş: `demo1@ogr.adu.edu.tr` / `demo1234` (demo1..demo6). Canlı projeye hiçbir şey yazmaz.

@@ -18,7 +18,6 @@ import { useAuth } from "@/contexts/auth-provider";
 import { useI18n } from "@/i18n/provider";
 import { authErrorMessage } from "@/lib/auth-errors";
 import {
-  bannedUsersQuery,
   canHide,
   hideContent,
   unhideContent,
@@ -27,9 +26,11 @@ import {
   removeContent,
   resolveReports,
   setBanned,
+  liftBan,
   toReport,
 } from "@/lib/moderation/reports";
-import type { Report, UserProfile } from "@/lib/types";
+import { bannedQuery } from "@/lib/moderation/restrictions";
+import type { Report, Restriction } from "@/lib/types";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/cn";
@@ -73,7 +74,9 @@ export default function ModerationPage() {
   const [targets, setTargets] = useState<Record<string, DocumentData | null>>(
     {},
   );
-  const [banned, setBannedUsers] = useState<UserProfile[]>([]);
+  const [banned, setBannedUsers] = useState<
+    (Restriction & { email: string })[]
+  >([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -89,8 +92,11 @@ export default function ModerationPage() {
       (err) => setError(authErrorMessage(err, t)),
     );
     const u2 = onSnapshot(
-      bannedUsersQuery(profile.university),
-      (s) => setBannedUsers(s.docs.map((d) => d.data() as UserProfile)),
+      bannedQuery(profile.university),
+      (s) =>
+        setBannedUsers(
+          s.docs.map((d) => ({ ...(d.data() as Restriction), email: d.id })),
+        ),
       (err) => setError(authErrorMessage(err, t)),
     );
     return () => {
@@ -142,7 +148,7 @@ export default function ModerationPage() {
       if (action === "remove" && c.target)
         await removeContent(c.path, c.target);
       if (action === "ban") {
-        await setBanned(authorId, true);
+        await setBanned(profile.uid, authorId, true);
         // Kısıtlanan kişinin içeriği de görünmesin
         if (canHide(c.reports[0].targetType) && c.target)
           await hideContent(c.path);
@@ -167,10 +173,11 @@ export default function ModerationPage() {
     }
   }
 
-  async function unban(u: UserProfile) {
+  async function unban(u: Restriction & { email: string }) {
+    if (!profile) return;
     setBusy(u.uid);
     try {
-      await setBanned(u.uid, false);
+      await liftBan(profile.uid, u);
     } catch (err) {
       setError(authErrorMessage(err, t));
     } finally {
@@ -357,7 +364,7 @@ export default function ModerationPage() {
             >
               <Avatar
                 name={u.displayName}
-                src={u.photoURL ?? null}
+                src={null}
                 className="size-9 text-xs"
               />
               <div className="min-w-0 flex-1">

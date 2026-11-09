@@ -47,7 +47,7 @@ export function AnnouncementCard({
                 {" · "}
               </>
             )}
-            {item.authorName}
+            {item.authorName || t.common.deletedUser}
             {date ? ` · ${fmt.format(date)}` : ""}
           </p>
         </div>

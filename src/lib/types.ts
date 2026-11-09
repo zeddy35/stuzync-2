@@ -4,7 +4,11 @@ import type { Timestamp } from "firebase/firestore";
 export interface UserProfile {
   uid: string;
   displayName: string;
-  email: string;
+  /**
+   * Eski kayıtlarda profilde duruyordu; artık users/{uid}/private/account belgesinde.
+   * Geçiş betiği (scripts/migrate-v2-1.mjs) profildeki alanı siler.
+   */
+  email?: string;
   /** E-posta alan adından türetilen üniversite anahtarı, ör. "adu" */
   university: string;
   department?: string;
@@ -20,11 +24,25 @@ export interface UserProfile {
   /** Son yüklenen fotoğrafın tarama sonucu (Cloud Functions yazar) */
   photoStatus?: "approved" | "rejected" | "error";
   photoFile?: string;
+  /** Ad önekleri (arama ve @etiketleme için), bkz. lib/search-keys.ts */
+  searchKeys?: string[];
   /** Adın altındaki tek satır, ör. "TEKNOFEST Kulübü ADÜ Başkanı" */
   headline?: string;
   /** "StuZync ekibi" rozeti. Sadece Firebase Console'dan verilir. */
   official?: boolean;
   createdAt: Timestamp;
+}
+
+/** restrictions/{email}: ban ve isim kilidi (asıl yetki burada, profil alanları görüntü içindir) */
+export interface Restriction {
+  uid: string;
+  displayName: string;
+  university: string;
+  banned: boolean;
+  nameLocked: boolean;
+  lockedName?: string;
+  updatedBy: string;
+  updatedAt: Timestamp;
 }
 
 export type GroupType = "class" | "community";
@@ -36,7 +54,10 @@ export interface Group {
   type: GroupType;
   university: string;
   ownerId: string;
-  memberIds: string[];
+  /** Üye sayısı. Üyelerin kendisi groups/{groupId}/members/{uid} alt koleksiyonunda. */
+  memberCount?: number;
+  /** Sayacı değiştiren son üyelik (kurallar doğrulama için kullanır) */
+  lastMemberId?: string;
   /** Kurucunun atadığı grup yöneticileri (duyuru, etkinlik, kanal yönetimi) */
   adminIds?: string[];
   /** "approval": katılmak için sorular cevaplanır, yönetici onaylar */
@@ -52,6 +73,13 @@ export interface Group {
   photoStatus?: "approved" | "rejected" | "error";
   photoFile?: string;
   createdAt: Timestamp;
+}
+
+/** groups/{groupId}/members/{uid} */
+export interface GroupMember {
+  uid: string;
+  university: string;
+  joinedAt: Timestamp;
 }
 
 /** groups/{groupId}/messages/{messageId} */
@@ -124,6 +152,8 @@ export interface Post {
   attachments?: PostAttachment[];
   /** Yazar düzenlediyse son düzenleme zamanı */
   editedAt?: Timestamp;
+  /** Yorum sayacını değiştiren son yorumun kimliği (kurallar doğrulama için kullanır) */
+  lastCommentId?: string;
   createdAt: Timestamp;
 }
 

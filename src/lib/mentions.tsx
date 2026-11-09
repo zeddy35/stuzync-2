@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState, type RefObject } from "react";
-import { collection, getDocs, limit, query, where } from "firebase/firestore";
-import { firestore } from "@/lib/firebase/client";
+import { normalizeName, searchUsers } from "@/lib/search-keys";
 import type { UserProfile } from "@/lib/types";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/cn";
@@ -22,27 +21,21 @@ const norm = (s: string) =>
     .replace(/[̀-ͯ]/g, "")
     .replace(/ı/g, "i");
 
-/* ---------------- Aynı üniversitedeki kişiler (oturum başına bir kez) ---------------- */
+/* ---------------- Etiketlenecek kişiler: sunucuda ad önekiyle ---------------- */
 
-let cache: { university: string; users: Promise<UserProfile[]> } | null = null;
-function campusUsers(university: string) {
-  if (!cache || cache.university !== university) {
-    cache = {
-      university,
-      users: getDocs(
-        query(
-          collection(firestore(), "users"),
-          where("university", "==", university),
-          limit(1000),
-        ),
-      )
-        .then((s) =>
-          s.docs.map((d) => d.data() as UserProfile).filter((u) => !u.banned),
-        )
+const cache = new Map<string, Promise<UserProfile[]>>();
+function findUsers(university: string, q: string) {
+  const key = `${university}|${q}`;
+  if (!cache.has(key)) {
+    if (cache.size > 100) cache.clear();
+    cache.set(
+      key,
+      searchUsers(university, q, 10)
+        .then((u) => u.filter((x) => !x.banned))
         .catch(() => []),
-    };
+    );
   }
-  return cache.users;
+  return cache.get(key)!;
 }
 
 /**
@@ -61,20 +54,31 @@ export function useMentions(
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
 
-  useEffect(() => {
-    let alive = true;
-    void campusUsers(me.university).then((u) => alive && setUsers(u));
-    return () => {
-      alive = false;
-    };
-  }, [me.university]);
-
   // İmlecin solundaki @parça
   const token = useMemo(() => {
     const left = text.slice(0, caret);
     const m = /(^|\s)@([\p{L}\p{N}._-]{0,30})$/u.exec(left);
     return m ? { query: m[2], start: left.length - m[2].length - 1 } : null;
   }, [text, caret]);
+
+  // "@" sonrası en az bir harf yazılınca sunucuda ara (kısa gecikmeyle)
+  const tokenQuery = token ? normalizeName(token.query) : null;
+  useEffect(() => {
+    if (!tokenQuery) {
+      setUsers([]);
+      return;
+    }
+    let alive = true;
+    const timer = setTimeout(() => {
+      void findUsers(me.university, tokenQuery).then(
+        (u) => alive && setUsers(u),
+      );
+    }, 150);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [me.university, tokenQuery]);
 
   const suggestions = useMemo(() => {
     if (!token) return [];

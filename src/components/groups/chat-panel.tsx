@@ -385,7 +385,7 @@ export function ChatPanel({
                     >
                       {showName && (
                         <p className="mb-0.5 text-xs font-semibold text-brand">
-                          {m.authorName}
+                          {m.authorName || t.common.deletedUser}
                         </p>
                       )}
                       <p className="whitespace-pre-wrap break-words">

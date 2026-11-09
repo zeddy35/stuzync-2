@@ -24,10 +24,12 @@ import {
   connectFirestoreEmulator,
   doc,
   getFirestore,
+  increment,
   serverTimestamp,
   setDoc,
   terminate,
   updateDoc,
+  writeBatch,
 } from "firebase/firestore";
 
 const PROJECT = process.env.GCLOUD_PROJECT || "demo-stuzync";
@@ -75,11 +77,11 @@ for (let i = 0; i < USERS; i++) {
   await adminDb.doc(`users/${uid}`).set({
     uid,
     displayName: `Öğrenci ${i}`,
-    email: `ogrenci${i}@ogr.adu.edu.tr`,
     university: "adu",
     researchConsent: i % 2 === 0,
     createdAt: FieldValue.serverTimestamp(),
   });
+  await adminDb.doc(`users/${uid}/private/account`).set({ email: `ogrenci${i}@ogr.adu.edu.tr` });
   uids.push(uid);
 }
 await adminDb.doc("groups/load-group").set({
@@ -87,8 +89,13 @@ await adminDb.doc("groups/load-group").set({
   type: "class",
   university: "adu",
   ownerId: uids[0],
-  memberIds: [uids[0]],
+  memberCount: 1,
   createdAt: FieldValue.serverTimestamp(),
+});
+await adminDb.doc(`groups/load-group/members/${uids[0]}`).set({
+  uid: uids[0],
+  university: "adu",
+  joinedAt: FieldValue.serverTimestamp(),
 });
 
 // 2) Her kullanıcı için ayrı istemci (gerçek tarayıcı oturumu gibi)
@@ -111,9 +118,20 @@ await Promise.all(
     const uid = uids[i];
     const profile = { displayName: `Öğrenci ${i}` };
     if (i > 0) {
-      await timed("gruba_katil", () =>
-        updateDoc(doc(db, "groups/load-group"), { memberIds: arrayUnion(uid) }),
-      );
+      // Üyelik belgesi + sayaç tek işlemde (gerçek uygulamadaki gibi)
+      await timed("gruba_katil", () => {
+        const batch = writeBatch(db);
+        batch.set(doc(db, `groups/load-group/members/${uid}`), {
+          uid,
+          university: "adu",
+          joinedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, "groups/load-group"), {
+          memberCount: increment(1),
+          lastMemberId: uid,
+        });
+        return batch.commit();
+      });
     }
     for (let m = 0; m < MESSAGES; m++) {
       await timed("mesaj_gonder", () =>

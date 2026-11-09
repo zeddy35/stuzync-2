@@ -15,14 +15,15 @@ service firebase.storage {
         && request.auth.token.email.lower().matches('^[^@]+@([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+edu[.]tr$');
     }
 
+    // Kısıtlar restrictions/{e-posta} belgesinde (bkz. firestore.rules).
     function notBanned() {
-      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data
-        .get('banned', false) != true;
+      return !firestore.exists(/databases/(default)/documents/restrictions/$(request.auth.token.email.lower()))
+        || firestore.get(/databases/(default)/documents/restrictions/$(request.auth.token.email.lower())).data
+             .get('banned', false) != true;
     }
 
     function isMember(groupId) {
-      return request.auth.uid in
-        firestore.get(/databases/(default)/documents/groups/$(groupId)).data.memberIds;
+      return firestore.exists(/databases/(default)/documents/groups/$(groupId)/members/$(request.auth.uid));
     }
 
     function fileMeta(groupId, fileId) {
@@ -34,6 +35,17 @@ service firebase.storage {
         'application/pdf|image/(png|jpeg|webp|gif)|text/plain|application/zip|application/x-zip-compressed'
         + '|application/msword|application/vnd[.]ms-(excel|powerpoint)'
         + '|application/vnd[.]openxmlformats-officedocument[.].*');
+    }
+
+    // Grubun kurucusu ya da (üye olan) yöneticisi mi?
+    function groupAdminOf(groupId) {
+      let g = firestore.get(/databases/(default)/documents/groups/$(groupId)).data;
+      return g.ownerId == request.auth.uid
+        || (request.auth.uid in g.get('adminIds', []) && isMember(groupId));
+    }
+    function groupPhotoOk() {
+      return request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
     }
 
     match /groups/{groupId}/{fileId} {
@@ -52,9 +64,11 @@ service firebase.storage {
 
       allow update: if false;
 
-      // Yükleyen kişi ya da o üniversitenin moderatörü silebilir (yapay zeka Admin SDK ile siler).
+      // Yükleyen kişi, grubun kurucusu/yöneticisi ya da o üniversitenin moderatörü silebilir
+      // (Firestore'daki meta veriyi silebilenler dosyayı da silebilmeli, yoksa yetim dosya kalır).
       allow delete: if verifiedStudent() && (
         resource.metadata.uploaderId == request.auth.uid
+        || groupAdminOf(groupId)
         || (firestore.exists(/databases/(default)/documents/moderators/$(request.auth.uid))
             && firestore.get(/databases/(default)/documents/moderators/$(request.auth.uid)).data.university
                == firestore.get(/databases/(default)/documents/groups/$(groupId)).data.university)
@@ -100,15 +114,6 @@ service firebase.storage {
     // Topluluk / kanal fotoğrafı: group-photos/{groupId}/{dosya} ve
     // group-photos/{groupId}/channels/{channelId}/{dosya}. Kurucu ya da yönetici yükler.
     // Yapay zeka onaylarsa Cloud Functions photoURL'i yazar; doğrudan okuma kapalı.
-    function groupAdminOf(groupId) {
-      let g = firestore.get(/databases/(default)/documents/groups/$(groupId)).data;
-      return g.ownerId == request.auth.uid
-        || (request.auth.uid in g.get('adminIds', []) && request.auth.uid in g.memberIds);
-    }
-    function groupPhotoOk() {
-      return request.resource.size < 2 * 1024 * 1024
-        && request.resource.contentType.matches('image/(png|jpeg|webp)');
-    }
     match /group-photos/{groupId}/{fileName} {
       allow read: if false;
       allow create: if verifiedStudent() && notBanned() && groupAdminOf(groupId) && groupPhotoOk();

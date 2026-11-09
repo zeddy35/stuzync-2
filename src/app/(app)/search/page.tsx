@@ -9,6 +9,7 @@ import { useI18n } from "@/i18n/provider";
 import { firestore } from "@/lib/firebase/client";
 import { toGroup } from "@/lib/groups";
 import { feedQuery, toPost } from "@/lib/posts";
+import { searchUsers } from "@/lib/search-keys";
 import type { Group, Post, UserProfile } from "@/lib/types";
 import { Avatar } from "@/components/ui/avatar";
 import { GroupAvatar } from "@/components/groups/group-avatar";
@@ -23,8 +24,8 @@ const norm = (s: string | undefined) =>
     .replace(/ı/g, "i");
 
 /**
- * Pilot ölçeğinde (yüzlerce kullanıcı) arama tarayıcıda yapılır: üniversitenin
- * kullanıcıları, grupları ve son gönderileri bir kez yüklenip süzülür.
+ * Kişiler: sunucuda ad önekleriyle (searchKeys) aranır.
+ * Gruplar ve son gönderiler pilot ölçeğinde bir kez yüklenip tarayıcıda süzülür.
  * Ölçeklenince Algolia / Typesense gibi bir arama servisine taşınmalı.
  */
 export default function SearchPage() {
@@ -33,45 +34,67 @@ export default function SearchPage() {
   const s = t.search;
   const [q, setQ] = useState("");
   const [data, setData] = useState<{
-    users: UserProfile[];
     groups: Group[];
     posts: Post[];
   } | null>(null);
+  // Kişiler sunucuda ad öneklerinden aranır (tüm kampüsü indirmeden).
+  const [people, setPeople] = useState<{ term: string; users: UserProfile[] }>({
+    term: "",
+    users: [],
+  });
 
   useEffect(() => {
     if (!profile) return;
     const db = firestore();
     const uni = where("university", "==", profile.university);
     void Promise.all([
-      getDocs(query(collection(db, "users"), uni, limit(1000))),
       getDocs(query(collection(db, "groups"), uni, limit(500))),
       getDocs(feedQuery(profile, 200)),
     ])
-      .then(([u, g, p]) =>
+      .then(([g, p]) =>
         setData({
-          users: u.docs.map((d) => d.data() as UserProfile),
           groups: g.docs.map(toGroup),
           posts: p.docs.map(toPost),
         }),
       )
-      .catch(() => setData({ users: [], groups: [], posts: [] }));
+      .catch(() => setData({ groups: [], posts: [] }));
   }, [profile]);
 
   const term = norm(q.trim());
+
+  useEffect(() => {
+    if (!profile || term.length < 2) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      searchUsers(profile.university, term, 40)
+        .then((users) => alive && setPeople({ term, users }))
+        .catch(() => alive && setPeople({ term, users: [] }));
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [profile, term]);
   const results = useMemo(() => {
     if (!data || term.length < 2) return null;
     const has = (...fields: (string | undefined)[]) =>
       fields.some((f) => norm(f).includes(term));
     return {
-      users: data.users
-        .filter((u) => has(u.displayName, u.headline, u.department))
+      // Sunucu en uzun kelimeye göre getirir; diğer kelimeler burada süzülür.
+      users: people.users
+        .filter((u) =>
+          term
+            .split(/\s+/)
+            .filter(Boolean)
+            .every((w) => norm(u.displayName).includes(w)),
+        )
         .slice(0, 20),
       groups: data.groups
         .filter((g) => has(g.name, g.description))
         .slice(0, 20),
       posts: data.posts.filter((p) => has(p.text, p.authorName)).slice(0, 20),
     };
-  }, [data, term]);
+  }, [data, term, people]);
 
   const empty =
     results &&
@@ -146,7 +169,7 @@ export default function SearchPage() {
                     </span>
                     <span className="block truncate text-xs text-muted">
                       {t.groups.type[g.type]} ·{" "}
-                      {t.groups.members(g.memberIds.length)}
+                      {t.groups.members(g.memberCount ?? 0)}
                     </span>
                   </span>
                 </Link>

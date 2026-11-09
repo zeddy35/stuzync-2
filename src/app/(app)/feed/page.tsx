@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Sparkles, Users } from "lucide-react";
 import {
@@ -15,11 +15,15 @@ import {
 } from "firebase/firestore";
 import { firestore } from "@/lib/firebase/client";
 import { OFFICIAL_ID, useFollow } from "@/lib/follows";
+import { useBlocks } from "@/lib/blocks";
 import { cn } from "@/lib/cn";
 import { useAuth } from "@/contexts/auth-provider";
 import { useI18n } from "@/i18n/provider";
 import { authErrorMessage } from "@/lib/auth-errors";
-import { feedQuery, pinnedQuery, toPost } from "@/lib/posts";
+import { FEED_PAGE, feedQuery, pinnedQuery, toPost } from "@/lib/posts";
+
+/** En fazla bu kadar sayfa (FEED_PAGE x MAX_PAGES gönderi) yüklenir. */
+const MAX_PAGES = 25;
 import { Composer, type ComposerHandle } from "@/components/feed/composer";
 import { OnboardingCard } from "@/components/feed/onboarding-card";
 import type { Post } from "@/lib/types";
@@ -50,6 +54,7 @@ export default function FeedPage() {
   // "Takip ettiklerin": takip edilen kişilerin (ilk 30) ve StuZync'in resmi gönderileri
   const [tab, setTab] = useState<"all" | "following">("all");
   const { following } = useFollow();
+  const { isHidden } = useBlocks();
   const [followPosts, setFollowPosts] = useState<Post[] | null>(null);
   const followKey = [...following].sort().join(",");
   useEffect(() => {
@@ -118,22 +123,57 @@ export default function FeedPage() {
     return () => unsubs.forEach((u) => u());
   }, [profile, tab, followKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Sonsuz kaydırma: aşağı inildikçe canlı dinleyicinin sınırı bir sayfa büyür.
+  // Liste tamamen gerçek zamanlı kalır; yeni gönderi gelince kayma ya da boşluk oluşmaz.
+  const [pages, setPages] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const sentinel = useRef<HTMLDivElement>(null);
+
   // Sabitlenmiş gönderiler en üstte; akışta ikinci kez görünmez.
+  // Engellenen / engelleyen kişilerin gönderileri gösterilmez.
   const ordered = useMemo(() => {
-    if (tab === "following") return followPosts;
+    const visible = (list: Post[]) => list.filter((p) => !isHidden(p.authorId));
+    if (tab === "following") return followPosts && visible(followPosts);
     if (posts === null) return null;
     const ids = new Set(pinned.map((p) => p.id));
-    return [...pinned, ...posts.filter((p) => !ids.has(p.id))];
-  }, [posts, pinned, tab, followPosts]);
+    return visible([...pinned, ...posts.filter((p) => !ids.has(p.id))]);
+  }, [posts, pinned, tab, followPosts, isHidden]);
 
   useEffect(() => {
     if (!profile) return;
+    const max = FEED_PAGE * pages;
     return onSnapshot(
-      feedQuery(profile),
-      (s) => setPosts(s.docs.map(toPost)),
-      (err) => setError(authErrorMessage(err, t)),
+      feedQuery(profile, max),
+      (s) => {
+        setPosts(s.docs.map(toPost));
+        setHasMore(s.docs.length >= max);
+        setLoadingMore(false);
+      },
+      (err) => {
+        setError(authErrorMessage(err, t));
+        setLoadingMore(false);
+      },
     );
-  }, [profile, t]);
+  }, [profile, t, pages]);
+
+  const loadMore = useCallback(() => {
+    if (loadingMore || !hasMore || pages >= MAX_PAGES) return;
+    setLoadingMore(true);
+    setPages((n) => n + 1);
+  }, [loadingMore, hasMore, pages]);
+
+  // Listenin sonu görünür olunca bir sonraki sayfayı getir
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || tab !== "all" || !hasMore) return;
+    const io = new IntersectionObserver(
+      (entries) => entries.some((e) => e.isIntersecting) && loadMore(),
+      { rootMargin: "600px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [loadMore, tab, hasMore, posts]);
 
   if (!profile) return <p className="text-sm text-muted">{t.common.loading}</p>;
 
@@ -210,6 +250,15 @@ export default function FeedPage() {
               onError={setError}
             />
           ))
+        )}
+        {tab === "all" && ordered && ordered.length > 0 && (
+          <div ref={sentinel} className="py-4 text-center text-xs text-muted">
+            {hasMore && pages < MAX_PAGES
+              ? loadingMore
+                ? t.common.loading
+                : ""
+              : f.end}
+          </div>
         )}
       </div>
     </div>

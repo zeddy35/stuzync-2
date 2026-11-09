@@ -31,7 +31,7 @@ import type {
 import { Avatar } from "@/components/ui/avatar";
 import { GroupAvatar } from "@/components/groups/group-avatar";
 import { useFollowCounts } from "@/lib/follows";
-import { useFeedGroups } from "@/hooks/use-my-groups";
+import { useFeedGroups, useMyGroupIds } from "@/hooks/use-my-groups";
 import { OfficialBadge } from "@/components/ui/official-badge";
 
 const card = "rounded-2xl border border-line bg-surface";
@@ -205,6 +205,8 @@ export function DiscoverColumn({
   groups?: Group[] | null;
 }) {
   const { groups } = useFeedGroups(profile);
+  const { ids: myGroupIds } = useMyGroupIds(profile);
+  const myIds = new Set(myGroupIds ?? []);
   const router = useRouter();
   const { t, locale } = useI18n();
   const h = t.feed.home;
@@ -233,7 +235,7 @@ export function DiscoverColumn({
     [profile],
   );
   const suggestions = (all ?? [])
-    .filter((g) => !g.memberIds.includes(profile.uid) && !g.hidden)
+    .filter((g) => myGroupIds !== null && !myIds.has(g.id) && !g.hidden)
     .slice(0, 3);
 
   const day = new Intl.DateTimeFormat(locale, { day: "numeric" });
@@ -331,7 +333,7 @@ export function DiscoverColumn({
                   </span>
                   <span className="block text-xs text-muted">
                     {t.groups.type[g.type]} ·{" "}
-                    {t.groups.members(g.memberIds.length)}
+                    {t.groups.members(g.memberCount ?? 0)}
                   </span>
                 </Link>
                 <button

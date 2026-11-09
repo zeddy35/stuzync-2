@@ -10,10 +10,24 @@ Sıra önemli: önce kurallar, sonra site, en son pilot kullanıcılar.
 - [ ] **Blaze planı** (dosya paylaşımı/Storage ve yapay zeka denetimi için zorunlu). Ücretsiz kota pilot için yeterli; Google Cloud'da **bütçe uyarısı** kur: https://console.cloud.google.com/billing/budgets
 - [ ] Storage bucket oluşturuldu
 
+## 0a. v2.1 veri geçişi (eski verisi olan proje için, kurallardan ÖNCE)
+
+Bu sürümle e-posta gizli belgeye, ban kayıtları `restrictions` koleksiyonuna, grup üyeleri `members` alt koleksiyonuna taşındı. Hiç kullanıcısı olmayan yeni bir projede bu adımı atla.
+
+```powershell
+$env:GOOGLE_APPLICATION_CREDENTIALS="C:\yol\servis-hesabi.json"
+npm run migrate:v2.1 -- --dry     # önce ne yapılacağını gör
+npm run migrate:v2.1              # uygula
+```
+
+Sonra 1. adımla kuralları ve indeksleri yükle. Yeni `collectionGroup` indekslerinin (üyelikler, hesap silme) oluşması birkaç dakika sürebilir; Firebase Console > Firestore > Indexes ekranında "Enabled" olmasını bekle.
+
+> **Not:** Profil/topluluk fotoğrafı onayı, onaylı katılım, bildirimler, yapay zeka denetimi ve hesap silmenin tamamı Cloud Functions'a bağlıdır. Pilot kullanıcılar gelmeden Blaze'e geçip fonksiyonları yüklemiş ol.
+
 ## 1. Kuralları ve indeksleri yükle
 
 ```powershell
-cd C:\Users\zerde\Projects\stuzync-v2
+cd C:\Users\zerde\Projects\stuzync-2
 npx firebase-tools login
 npx firebase-tools use --add
 npx firebase-tools deploy --only firestore:rules,firestore:indexes,storage
@@ -37,7 +51,7 @@ Firebase Console > Firestore > `moderators` koleksiyonu > belge kimliği = moder
 3. Yükle:
 
 ```powershell
-cd C:\Users\zerde\Projects\stuzync-v2\functions
+cd C:\Users\zerde\Projects\stuzync-2\functions
 npm install
 cd ..
 npx firebase-tools deploy --only functions
@@ -72,7 +86,7 @@ Firebase Console > Authentication > Settings > **Authorized domains** > Vercel a
 
 ## 5. Yük testi (sonuç raporu için)
 
-Java 11+ kurulu olmalı. Emülatörde çalışır, gerçek projeye dokunmaz:
+Java 21+ kurulu olmalı. Emülatörde çalışır, gerçek projeye dokunmaz:
 
 ```powershell
 npm run test:load

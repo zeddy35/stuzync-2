@@ -16,6 +16,7 @@ import {
   UserX,
   X,
 } from "lucide-react";
+import { UserEmail } from "@/components/moderation/user-email";
 import { useAuth } from "@/contexts/auth-provider";
 import { useI18n } from "@/i18n/provider";
 import { authErrorMessage } from "@/lib/auth-errors";
@@ -112,7 +113,7 @@ export default function AdminPage() {
     if (!users) return null;
     if (!q) return users;
     return users.filter((u) =>
-      [u.displayName, u.email, u.department]
+      [u.displayName, u.department]
         .filter(Boolean)
         .some((v) => v!.toLocaleLowerCase("tr").includes(q)),
     );
@@ -274,7 +275,7 @@ export default function AdminPage() {
                       {u.researchConsent && <Chip>{a.roles.consent}</Chip>}
                     </p>
                     <p className="truncate text-xs text-muted">
-                      {u.email}
+                      <UserEmail uid={u.uid} />
                       {u.department ? ` · ${u.department}` : ""}
                       {u.createdAt
                         ? ` · ${a.joined}: ${joined.format(u.createdAt.toDate())}`
@@ -315,7 +316,7 @@ export default function AdminPage() {
                           )
                             return;
                           void run(u.uid, () =>
-                            setUserBanned(u.uid, !u.banned),
+                            setUserBanned(profile.uid, u, !u.banned),
                           );
                         }}
                       >

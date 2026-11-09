@@ -10,6 +10,7 @@ import { checkText } from "@/lib/moderation/word-filter";
 import { fixUserName, isModerator } from "@/lib/moderation/reports";
 import { isAdmin } from "@/lib/admin";
 import type { UserProfile } from "@/lib/types";
+import { UserEmail } from "@/components/moderation/user-email";
 
 /**
  * Kimlik taklidi: moderatör/yönetici, başkasının adını kullanan hesabın adını
@@ -44,10 +45,11 @@ export function NameFixButton({ user }: { user: UserProfile }) {
     const v = name.trim();
     if (v.length < 2) return;
     if (!checkText(v).ok) return setError(t.moderation.blocked);
+    if (!profile) return;
     setBusy(true);
     setError(null);
     try {
-      await fixUserName(user.uid, v, locked);
+      await fixUserName(profile.uid, user, v, locked);
       setOpen(false);
     } catch (err) {
       setError(authErrorMessage(err, t));
@@ -89,7 +91,7 @@ export function NameFixButton({ user }: { user: UserProfile }) {
                 <p className="mt-1 text-xs text-muted">{n.hint}</p>
               </div>
               <p className="rounded-lg bg-line/40 px-2.5 py-1.5 text-xs text-muted">
-                {user.email}
+                <UserEmail uid={user.uid} />
               </p>
               <input
                 value={name}

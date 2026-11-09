@@ -9,7 +9,8 @@ import {
   sendEmailVerification,
   updateProfile,
 } from "firebase/auth";
-import { doc, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
+import { nameSearchKeys } from "@/lib/search-keys";
 import { firebaseAuth, firestore } from "@/lib/firebase/client";
 import { LEGAL } from "@/lib/legal";
 import {
@@ -65,16 +66,25 @@ export default function RegisterPage() {
       );
       await updateProfile(cred.user, { displayName: name.trim() });
 
-      await setDoc(doc(firestore(), "users", cred.user.uid), {
+      // E-posta profilde değil, sadece sahibinin (ve moderatörün) okuyabildiği gizli belgede.
+      const batch = writeBatch(firestore());
+      batch.set(doc(firestore(), "users", cred.user.uid), {
         uid: cred.user.uid,
         displayName: name.trim(),
-        email: normalizedEmail,
+        searchKeys: nameSearchKeys(name.trim()),
         university: universityKeyFromEmail(normalizedEmail),
         researchConsent: consent,
         termsVersion: LEGAL.version,
         termsAcceptedAt: serverTimestamp(),
         createdAt: serverTimestamp(),
       });
+      batch.set(
+        doc(firestore(), "users", cred.user.uid, "private", "account"),
+        {
+          email: normalizedEmail,
+        },
+      );
+      await batch.commit();
 
       await sendEmailVerification(cred.user, {
         url: `${window.location.origin}/feed`,

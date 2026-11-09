@@ -16,6 +16,7 @@ const tr = {
     cancel: "Vazgeç",
     logout: "Çıkış",
     homeAria: "StuZync ana sayfa",
+    deletedUser: "Silinmiş kullanıcı",
     offline:
       "Bağlantı yok. Yaptığın değişiklikler bağlantı gelince gönderilecek.",
     privacy: "KVKK ve Gizlilik",
@@ -374,6 +375,7 @@ const tr = {
     noGroups: "Etkinlikleri görmek için önce bir gruba katıl.",
   },
   feed: {
+    end: "Hepsi bu kadar.",
     title: "Kampüs akışı",
     hint: "Üniversitendeki öğrencilerin paylaşımları.",
     placeholder: "Ne düşünüyorsun? Ders notu, soru, etkinlik, duyuru...",
@@ -515,6 +517,9 @@ const tr = {
       confirmBan:
         "Bu kullanıcı kısıtlansın mı? Paylaşım yapamaz ama okumaya devam eder.",
       confirmRemove: "İçerik kalıcı olarak silinsin mi?",
+      unhide: "Gizlemeyi kaldır",
+      hiddenGroup:
+        "Bu grup moderasyon nedeniyle gizlendi: keşifte görünmez, yeni üye alamaz.",
     },
     targetTypes: {
       post: "Gönderi",
@@ -604,6 +609,17 @@ const tr = {
     errDates: "Bitiş tarihi başlangıçtan önce olamaz.",
     errMax: (n: number) => `En fazla ${n} deneyim ekleyebilirsin.`,
     hint: "Kulüp, topluluk, takım ya da staj deneyimlerin profilinde görünür.",
+  },
+  blocks: {
+    block: "Engelle",
+    unblock: "Engeli kaldır",
+    confirm: (name: string) =>
+      `${name} engellensin mi? Birbirinize mesaj atamaz, birbirinizin gönderi ve yorumlarını görmezsiniz. Ortak gruplarınız etkilenmez.`,
+    blockedNotice: "Bu kişiyle mesajlaşma kapalı.",
+    settingsTitle: "Engellenenler",
+    settingsEmpty: "Kimseyi engellemedin.",
+    settingsHint:
+      "Engellediğin kişiler sana mesaj atamaz ve paylaşımları akışında görünmez.",
   },
   dm: {
     title: "Mesajlar",
@@ -746,6 +762,7 @@ const en: Dictionary = {
     cancel: "Cancel",
     logout: "Log out",
     homeAria: "StuZync home",
+    deletedUser: "Deleted user",
     offline: "You're offline. Your changes will be sent when you reconnect.",
     privacy: "Privacy",
     terms: "Terms",
@@ -1101,6 +1118,7 @@ const en: Dictionary = {
     noGroups: "Join a group to see events.",
   },
   feed: {
+    end: "You're all caught up.",
     title: "Campus feed",
     hint: "Posts from students at your university.",
     placeholder: "What's on your mind? Notes, questions, events, news...",
@@ -1241,6 +1259,9 @@ const en: Dictionary = {
       unban: "Lift restriction",
       confirmBan: "Restrict this user? They can still read but can't post.",
       confirmRemove: "Permanently delete this content?",
+      unhide: "Unhide",
+      hiddenGroup:
+        "This group was hidden by moderation: it won't appear in discover and can't take new members.",
     },
     targetTypes: {
       post: "Post",
@@ -1329,6 +1350,17 @@ const en: Dictionary = {
     errDates: "End date can't be before the start date.",
     errMax: (n: number) => `You can add up to ${n} experiences.`,
     hint: "Club, community, team or internship experience shows on your profile.",
+  },
+  blocks: {
+    block: "Block",
+    unblock: "Unblock",
+    confirm: (name: string) =>
+      `Block ${name}? You won't be able to message each other or see each other's posts and comments. Shared groups are not affected.`,
+    blockedNotice: "Messaging with this person is turned off.",
+    settingsTitle: "Blocked people",
+    settingsEmpty: "You haven't blocked anyone.",
+    settingsHint:
+      "People you block can't message you and their posts won't show in your feed.",
   },
   dm: {
     title: "Messages",
