@@ -18,7 +18,7 @@ import { Field } from "@/components/ui/field";
 import { Alert } from "@/components/ui/alert";
 
 export function ProfileForm({ profile }: { profile: UserProfile }) {
-  const { refreshProfile } = useAuth();
+  const { refreshProfile, user } = useAuth();
   const { t } = useI18n();
   const s = t.settings;
   const [name, setName] = useState(profile.displayName);
@@ -102,7 +102,7 @@ export function ProfileForm({ profile }: { profile: UserProfile }) {
           <h2 className="font-semibold">{s.profile}</h2>
         </div>
         <p className="mt-1 text-sm text-muted">
-          {s.email}: {profile.email} · {universityName(profile.university)}
+          {s.email}: {user?.email ?? ""} · {universityName(profile.university)}
         </p>
 
         <form onSubmit={onSubmit} className="mt-4 flex flex-col gap-4">

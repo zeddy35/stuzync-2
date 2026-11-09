@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, getDoc, serverTimestamp, writeBatch } from "firebase/firestore";
 import {
   firebaseAuth,
   firestore,
@@ -85,14 +85,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const fallbackName = (u.displayName?.trim() || email.split("@")[0])
       .slice(0, 80)
       .padEnd(2, ".");
-    await setDoc(ref, {
+    const batch = writeBatch(firestore());
+    batch.set(ref, {
       uid: u.uid,
       displayName: fallbackName,
-      email,
       university,
       researchConsent: false,
       createdAt: serverTimestamp(),
     });
+    // Gizli belge kayıtta yazıldıysa tekrar yazılmaz (create kuralı ikinci yazımı reddeder).
+    const privRef = doc(firestore(), "users", u.uid, "private", "account");
+    if (!(await getDoc(privRef)).exists()) batch.set(privRef, { email });
+    await batch.commit();
     const fresh = await getDoc(ref);
     setProfile(fresh.exists() ? (fresh.data() as UserProfile) : null);
   }, []);

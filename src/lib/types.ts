@@ -4,7 +4,11 @@ import type { Timestamp } from "firebase/firestore";
 export interface UserProfile {
   uid: string;
   displayName: string;
-  email: string;
+  /**
+   * Eski kayıtlarda profilde duruyordu; artık users/{uid}/private/account belgesinde.
+   * Geçiş betiği (scripts/migrate-v2-1.mjs) profildeki alanı siler.
+   */
+  email?: string;
   /** E-posta alan adından türetilen üniversite anahtarı, ör. "adu" */
   university: string;
   department?: string;

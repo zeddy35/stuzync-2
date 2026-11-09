@@ -76,7 +76,6 @@ describe("users", () => {
   const newUser = (u, university) => ({
     uid: u.uid,
     displayName: "Yeni",
-    email: u.email,
     university,
     researchConsent: false,
     createdAt: serverTimestamp(),
@@ -106,6 +105,28 @@ describe("users", () => {
   it("doğrulanmamış kullanıcı profilleri okuyamaz", async () => {
     await assertFails(getDoc(doc(db(ali, false), "users", "ayse")));
     await assertSucceeds(getDoc(doc(db(ali), "users", "ayse")));
+  });
+
+  it("e-posta profile yazılamaz, gizli belgeye sadece kendi e-postası yazılır", async () => {
+    const yeni = { uid: "yeni", email: "yeni@ogr.adu.edu.tr" };
+    const fs = db(yeni, false);
+    await assertFails(
+      setDoc(doc(fs, "users", "yeni"), { ...newUser(yeni, "adu"), email: yeni.email }),
+    );
+    await assertFails(
+      setDoc(doc(fs, "users/yeni/private/account"), { email: "baska@ogr.adu.edu.tr" }),
+    );
+    await assertSucceeds(
+      setDoc(doc(fs, "users/yeni/private/account"), { email: yeni.email }),
+    );
+  });
+
+  it("aynı kampüsteki öğrenci başkasının e-postasını okuyamaz", async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "users/ali/private/account"), { email: ali.email }),
+    );
+    await assertSucceeds(getDoc(doc(db(ali), "users/ali/private/account")));
+    await assertFails(getDoc(doc(db(ayse), "users/ali/private/account")));
   });
 
   it("kullanıcı üniversitesini değiştiremez", async () => {
@@ -442,7 +463,6 @@ describe("kenar durumları", () => {
       setDoc(doc(db(yeni, false), "users", "yeni"), {
         uid: "yeni",
         displayName: "a",
-        email: yeni.email,
         university: "adu",
         researchConsent: false,
         createdAt: serverTimestamp(),
@@ -531,7 +551,6 @@ describe("moderasyon", () => {
       setDoc(doc(db(yeni, false), "users", "yeni"), {
         uid: "yeni",
         displayName: "Orospu Çocuğu",
-        email: yeni.email,
         university: "adu",
         researchConsent: false,
         createdAt: serverTimestamp(),
@@ -1033,7 +1052,6 @@ describe("bildirimler", () => {
       setDoc(doc(db(u, false), "users", "yeni"), {
         uid: "yeni",
         displayName: "Yeni",
-        email: u.email,
         university: "adu",
         researchConsent: false,
         termsVersion: "2026-10-20",
@@ -1383,7 +1401,6 @@ describe("kısıtlar (restrictions/{e-posta})", () => {
   const profile = (u, name = "Yeni Hesap") => ({
     uid: u.uid,
     displayName: name,
-    email: u.email,
     university: "adu",
     researchConsent: false,
     createdAt: serverTimestamp(),
@@ -1443,6 +1460,15 @@ describe("kısıtlar (restrictions/{e-posta})", () => {
     );
     await assertSucceeds(getDoc(doc(db(ali), "restrictions", ali.email)));
     await assertFails(getDoc(doc(db(ayse), "restrictions", ali.email)));
+  });
+
+  it("moderatör kendi kampüsündeki öğrencinin e-postasını okur, başka kampüsünkini okuyamaz", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "users/ali/private/account"), { email: ali.email });
+      await setDoc(doc(ctx.firestore(), "users/ege/private/account"), { email: ege.email });
+    });
+    await assertSucceeds(getDoc(doc(db(mod), "users/ali/private/account")));
+    await assertFails(getDoc(doc(db(mod), "users/ege/private/account")));
   });
 
   it("banlı kullanıcı profilini silip yeniden açarak bandan kurtulamaz", async () => {

@@ -83,7 +83,6 @@ for (const p of people) {
   await db.doc(`users/${p.id}`).set({
     uid: p.id,
     displayName: p.name,
-    email,
     university: "adu",
     department: p.dept,
     classYear: p.year,
@@ -91,6 +90,7 @@ for (const p of people) {
     ...(p.official ? { official: true } : {}),
     createdAt: ago(60 * 24 * 7),
   });
+  await db.doc(`users/${p.id}/private/account`).set({ email });
 }
 
 const all = people.map((p) => p.id);

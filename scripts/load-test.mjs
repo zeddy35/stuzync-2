@@ -75,11 +75,11 @@ for (let i = 0; i < USERS; i++) {
   await adminDb.doc(`users/${uid}`).set({
     uid,
     displayName: `Öğrenci ${i}`,
-    email: `ogrenci${i}@ogr.adu.edu.tr`,
     university: "adu",
     researchConsent: i % 2 === 0,
     createdAt: FieldValue.serverTimestamp(),
   });
+  await adminDb.doc(`users/${uid}/private/account`).set({ email: `ogrenci${i}@ogr.adu.edu.tr` });
   uids.push(uid);
 }
 await adminDb.doc("groups/load-group").set({

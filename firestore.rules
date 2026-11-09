@@ -149,7 +149,8 @@ service cloud.firestore {
     // Kayıt anında e-posta henüz doğrulanmamıştır, bu yüzden create için hasEduEmail yeterli.
     match /users/{uid} {
       // Kendi profilini her zaman (doğrulama öncesi dahil) okuyabilirsin.
-      // Başkalarının profilini sadece aynı üniversitedeysen görebilirsin (e-postalar başka kampüslere açık değil).
+      // Başkalarının profilini sadece aynı üniversitedeysen görebilirsin.
+      // E-posta profilde DEĞİL, users/{uid}/private/account belgesinde (sadece sahibi, moderatör ve yönetici).
       allow read: if signedIn() && (
         request.auth.uid == uid
         || (verifiedStudent() && resource.data.university == me().university)
@@ -159,7 +160,6 @@ service cloud.firestore {
       allow create: if hasEduEmail()
         && request.auth.uid == uid
         && request.resource.data.uid == uid
-        && request.resource.data.email == request.auth.token.email.lower()
         && request.resource.data.university is string
         && request.resource.data.university.matches('^[a-z0-9-]+$')
         && request.auth.token.email.lower().matches('.*[@.]' + request.resource.data.university + '[.]edu[.]tr$')
@@ -177,7 +177,7 @@ service cloud.firestore {
             || (request.resource.data.termsVersion is string
                 && request.resource.data.termsAcceptedAt == request.time))
         && request.resource.data.keys().hasOnly(
-             ['uid', 'displayName', 'email', 'university', 'researchConsent', 'createdAt',
+             ['uid', 'displayName', 'university', 'researchConsent', 'createdAt',
               'termsVersion', 'termsAcceptedAt']);
 
       // Öğrenci: ad, bölüm, sınıf, araştırma onayı. E-posta, üniversite, kayıt tarihi ve
@@ -239,6 +239,23 @@ service cloud.firestore {
 
       // KVKK: öğrenci kendi profilini (hesabını) silebilir.
       allow delete: if signedIn() && request.auth.uid == uid;
+
+      // ---------- users/{uid}/private/account ----------
+      // Gizli hesap bilgisi (e-posta). Aynı kampüsteki öğrenciler göremez.
+      // Kimlik taklidi ve kısıtlama işlemleri için moderatör (kendi üniversitesi) ve yönetici okur.
+      match /private/{docId} {
+        allow read: if (signedIn() && request.auth.uid == uid)
+          || (isModerator()
+              && get(/databases/$(database)/documents/users/$(uid)).data.university == me().university)
+          || isAdmin();
+        allow create: if hasEduEmail()
+          && request.auth.uid == uid
+          && docId == 'account'
+          && request.resource.data.keys().hasOnly(['email'])
+          && request.resource.data.email == request.auth.token.email.lower();
+        allow update: if false;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
 
       // ---------- users/{uid}/notifications/{id} ----------
       // Sadece Cloud Functions yazar. Kişi kendi bildirimlerini okur, okundu yapar, siler.
