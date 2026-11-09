@@ -791,14 +791,21 @@ const notifyGroupMembers = (sub, type) =>
     if (!g.exists) return;
     const actorId = d.authorId ?? d.createdBy;
     // Üyeler + topluluğu takip edenler (tekrarsız)
-    const followers = await db
-      .collection("follows")
-      .where("targetId", "==", `group:${event.params.groupId}`)
-      .limit(2000)
-      .get();
+    const [followers, memberDocs] = await Promise.all([
+      db
+        .collection("follows")
+        .where("targetId", "==", `group:${event.params.groupId}`)
+        .limit(2000)
+        .get(),
+      db
+        .collection(`groups/${event.params.groupId}/members`)
+        .select()
+        .limit(2000)
+        .get(),
+    ]);
     const members = [
       ...new Set([
-        ...(g.get("memberIds") ?? []),
+        ...memberDocs.docs.map((x) => x.id),
         ...followers.docs.map((x) => x.get("followerId")),
       ]),
     ]
@@ -1075,7 +1082,24 @@ export const decideJoinRequest = onDocumentUpdated(
     const g = await gRef.get();
     if (!g.exists) return;
     if (after.status === "approved") {
-      await gRef.update({ memberIds: FieldValue.arrayUnion(uid) });
+      // Üyelik belgesi + sayaç tek işlemde (zaten üyeyse tekrar sayılmaz)
+      await db.runTransaction(async (tx) => {
+        const mRef = gRef.collection("members").doc(uid);
+        const [m, u] = await Promise.all([
+          tx.get(mRef),
+          tx.get(db.doc(`users/${uid}`)),
+        ]);
+        if (m.exists || !u.exists) return;
+        tx.set(mRef, {
+          uid,
+          university: u.get("university"),
+          joinedAt: FieldValue.serverTimestamp(),
+        });
+        tx.update(gRef, {
+          memberCount: FieldValue.increment(1),
+          lastMemberId: uid,
+        });
+      });
     }
     await notify(uid, `join_${after.status}__${groupId}`, {
       type: after.status === "approved" ? "join_approved" : "join_rejected",

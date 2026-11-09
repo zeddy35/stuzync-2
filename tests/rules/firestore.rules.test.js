@@ -17,6 +17,8 @@ import {
   getDoc,
   serverTimestamp,
   setDoc,
+  increment,
+  arrayRemove,
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
@@ -31,6 +33,44 @@ const db = (u, verified = true) =>
   env
     .authenticatedContext(u.uid, { email: u.email, email_verified: verified })
     .firestore();
+
+/** Kuralları atlayarak üyelik belgelerini ve sayacı yazar (test hazırlığı). */
+async function setMembers(fs, groupId, uids, university = "adu") {
+  for (const uid of uids)
+    await setDoc(doc(fs, "groups", groupId, "members", uid), {
+      uid,
+      university,
+      joinedAt: new Date(),
+    });
+  await updateDoc(doc(fs, "groups", groupId), { memberCount: uids.length });
+}
+
+/** İstemci gibi katılma: üyelik belgesi + sayaç tek işlemde. */
+function joinBatch(fs, groupId, uid, university = "adu") {
+  const b = writeBatch(fs);
+  b.set(doc(fs, "groups", groupId, "members", uid), {
+    uid,
+    university,
+    joinedAt: serverTimestamp(),
+  });
+  b.update(doc(fs, "groups", groupId), {
+    memberCount: increment(1),
+    lastMemberId: uid,
+  });
+  return b.commit();
+}
+
+/** İstemci gibi ayrılma / çıkarma: üyelik silinir, sayaç azalır. */
+function leaveBatch(fs, groupId, uid) {
+  const b = writeBatch(fs);
+  b.delete(doc(fs, "groups", groupId, "members", uid));
+  b.update(doc(fs, "groups", groupId), {
+    memberCount: increment(-1),
+    lastMemberId: uid,
+    adminIds: arrayRemove(uid),
+  });
+  return b.commit();
+}
 
 async function seed() {
   await env.withSecurityRulesDisabled(async (ctx) => {
@@ -54,9 +94,10 @@ async function seed() {
       type: "class",
       university: "adu",
       ownerId: "ali",
-      memberIds: ["ali"],
+      memberCount: 1,
       createdAt: new Date(),
     });
+    await setMembers(fs, "g1", ["ali"]);
   });
 }
 
@@ -164,16 +205,61 @@ describe("groups", () => {
     type: "class",
     university,
     ownerId: owner.uid,
-    memberIds: [owner.uid],
+    memberCount: 1,
     createdAt: serverTimestamp(),
   });
+  /** Grup + kurucunun üyeliği tek işlemde (istemci gibi). */
+  const create = (u, id, university) => {
+    const fs = db(u);
+    const b = writeBatch(fs);
+    b.set(doc(fs, "groups", id), group(u, university));
+    b.set(doc(fs, "groups", id, "members", u.uid), {
+      uid: u.uid,
+      university: "adu",
+      joinedAt: serverTimestamp(),
+    });
+    return b.commit();
+  };
 
   it("kendi üniversitesinde grup açabilir, başka üniversitede açamaz", async () => {
-    await assertSucceeds(
-      addDoc(collection(db(ayse), "groups"), group(ayse, "adu")),
+    await assertSucceeds(create(ayse, "gy", "adu"));
+    await assertFails(create(ayse, "gz", "ege"));
+  });
+
+  it("kurucunun üyeliği olmadan grup açılamaz", async () => {
+    await assertFails(setDoc(doc(db(ayse), "groups", "gx"), group(ayse, "adu")));
+  });
+
+  it("üye sayacı üyeliksiz oynatılamaz", async () => {
+    await assertFails(
+      updateDoc(doc(db(ayse), "groups", "g1"), {
+        memberCount: increment(1),
+        lastMemberId: "ayse",
+      }),
     );
     await assertFails(
-      addDoc(collection(db(ayse), "groups"), group(ayse, "ege")),
+      updateDoc(doc(db(ayse), "groups", "g1"), { memberCount: 99 }),
+    );
+  });
+
+  it("sayacı artırmadan üyelik eklenemez", async () => {
+    await assertFails(
+      setDoc(doc(db(ayse), "groups/g1/members/ayse"), {
+        uid: "ayse",
+        university: "adu",
+        joinedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it("kendi üyeliklerini listeleyebilir (collectionGroup)", async () => {
+    const { collectionGroup, query, where, getDocs } = await import(
+      "firebase/firestore"
+    );
+    await assertSucceeds(
+      getDocs(
+        query(collectionGroup(db(ali), "members"), where("uid", "==", "ali")),
+      ),
     );
   });
 
@@ -183,16 +269,22 @@ describe("groups", () => {
   });
 
   it("sadece kendini gruba ekleyebilir", async () => {
-    await assertSucceeds(
-      updateDoc(doc(db(ayse), "groups", "g1"), {
-        memberIds: arrayUnion("ayse"),
-      }),
+    await assertFails(joinBatch(db(ayse), "g1", "baskasi"));
+    await assertSucceeds(joinBatch(db(ayse), "g1", "ayse"));
+    // İkinci kez katılma reddedilir (sayaç iki kez artmaz)
+    await assertFails(joinBatch(db(ayse), "g1", "ayse"));
+  });
+
+  it("üye ayrılabilir, kurucu ayrılamaz; başkasını sadece kurucu çıkarır", async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setMembers(ctx.firestore(), "g1", ["ali", "ayse"]),
     );
-    await assertFails(
-      updateDoc(doc(db(ayse), "groups", "g1"), {
-        memberIds: arrayUnion("baskasi"),
-      }),
+    await assertFails(leaveBatch(db(ali), "g1", "ali"));
+    await assertSucceeds(leaveBatch(db(ayse), "g1", "ayse"));
+    await env.withSecurityRulesDisabled((ctx) =>
+      setMembers(ctx.firestore(), "g1", ["ali", "ayse"]),
     );
+    await assertSucceeds(leaveBatch(db(ali), "g1", "ayse"));
   });
 });
 
@@ -294,9 +386,7 @@ describe("announcements", () => {
 
   it("sadece grup sahibi duyuru yayınlayabilir", async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
-      await updateDoc(doc(ctx.firestore(), "groups", "g1"), {
-        memberIds: ["ali", "ayse"],
-      });
+      await setMembers(ctx.firestore(), "g1", ["ali", "ayse"]);
     });
     await assertSucceeds(
       setDoc(doc(db(ali), "groups/g1/announcements/a1"), ann(ali)),
@@ -326,7 +416,7 @@ describe("events (kampüs etkinlikleri)", () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       const fs = ctx.firestore();
-      await updateDoc(doc(fs, "groups", "g1"), { memberIds: ["ali", "ayse"] });
+      await setMembers(fs, "g1", ["ali", "ayse"]);
       await setDoc(doc(fs, "groups/g1/events/e1"), {
         ...ev(ali),
         createdAt: new Date(),
@@ -860,9 +950,7 @@ describe("gönderi ekleri", () => {
 describe("grup yöneticileri ve kanallar", () => {
   beforeEach(async () => {
     await env.withSecurityRulesDisabled((ctx) =>
-      updateDoc(doc(ctx.firestore(), "groups", "g1"), {
-        memberIds: ["ali", "ayse"],
-      }),
+      setMembers(ctx.firestore(), "g1", ["ali", "ayse"]),
     );
   });
   const chan = (by, adminOnly = false) => ({
@@ -923,11 +1011,17 @@ describe("grup yöneticileri ve kanallar", () => {
   });
 
   it("kurucu üye çıkarabilir; üye başkasını çıkaramaz", async () => {
-    await assertFails(
-      updateDoc(doc(db(ayse), "groups", "g1"), { memberIds: ["ayse"] }),
+    await assertFails(leaveBatch(db(ayse), "g1", "ali"));
+    await assertSucceeds(leaveBatch(db(ali), "g1", "ayse"));
+  });
+
+  it("çıkarılan yönetici aynı işlemde yöneticilikten düşer, yetkisi kalmaz", async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      updateDoc(doc(ctx.firestore(), "groups", "g1"), { adminIds: ["ayse"] }),
     );
-    await assertSucceeds(
-      updateDoc(doc(db(ali), "groups", "g1"), { memberIds: ["ali"] }),
+    await assertSucceeds(leaveBatch(db(ali), "g1", "ayse"));
+    await assertFails(
+      setDoc(doc(db(ayse), "groups/g1/channels/c9"), chan("ayse")),
     );
   });
 });
@@ -953,7 +1047,7 @@ describe("topluluk fotoğrafı ve açıklaması", () => {
         type: "community",
         university: "adu",
         ownerId: "ali",
-        memberIds: ["ali"],
+        memberCount: 1,
         photoURL: "https://kotu.example/x.jpg",
         createdAt: serverTimestamp(),
       }),
@@ -1248,18 +1342,16 @@ describe("onaylı katılım ve gizli topluluk", () => {
         type: "community",
         university: "adu",
         ownerId: "ali",
-        memberIds: ["ali"],
+        memberCount: 1,
         joinMode: "approval",
         joinQuestions: ["Neden katılmak istiyorsun?"],
         createdAt: new Date(),
-      }),
+      }).then(() => setMembers(ctx.firestore(), "gq", ["ali"])),
     );
   });
 
   it("onaylı grupta kendini ekleyemez, istek gönderebilir", async () => {
-    await assertFails(
-      updateDoc(doc(db(ayse), "groups", "gq"), { memberIds: ["ali", "ayse"] }),
-    );
+    await assertFails(joinBatch(db(ayse), "gq", "ayse"));
     await assertSucceeds(
       setDoc(doc(db(ayse), "groups/gq/joinRequests/ayse"), {
         displayName: "ayse",
@@ -1297,11 +1389,7 @@ describe("onaylı katılım ve gizli topluluk", () => {
     await env.withSecurityRulesDisabled((ctx) =>
       updateDoc(doc(ctx.firestore(), "groups", "g1"), { hidden: true }),
     );
-    await assertFails(
-      updateDoc(doc(db(ayse), "groups", "g1"), {
-        memberIds: arrayUnion("ayse"),
-      }),
-    );
+    await assertFails(joinBatch(db(ayse), "g1", "ayse"));
   });
 });
 

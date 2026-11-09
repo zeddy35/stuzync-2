@@ -17,7 +17,12 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-provider";
 import { firestore } from "@/lib/firebase/client";
-import { groupInviteUrl, isGroupAdmin, leaveGroup } from "@/lib/groups";
+import {
+  groupInviteUrl,
+  isGroupAdmin,
+  leaveGroup,
+  memberRef,
+} from "@/lib/groups";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { useI18n } from "@/i18n/provider";
 import type { Group } from "@/lib/types";
@@ -63,9 +68,17 @@ export default function GroupPage() {
   const { following } = useFollow();
   const followsGroup = following.has(`group:${id}`);
   const groupCounts = useFollowCounts(`group:${id}`, profile?.university);
-  const isMember = Boolean(
-    group && profile && group.memberIds.includes(profile.uid),
-  );
+  // Üyelik: groups/{id}/members/{uid} belgesi (gerçek zamanlı)
+  const [membership, setMembership] = useState<boolean | null>(null);
+  const isMember = membership === true;
+  useEffect(() => {
+    if (!profile) return;
+    return onSnapshot(
+      memberRef(id, profile.uid),
+      (s) => setMembership(s.exists()),
+      () => setMembership(false),
+    );
+  }, [id, profile]);
 
   // Grup belgesi (gerçek zamanlı: üyeler ve yöneticiler anında güncellenir)
   useEffect(
@@ -99,7 +112,7 @@ export default function GroupPage() {
     }
   }
 
-  if (group === undefined)
+  if (group === undefined || (profile && membership === null))
     return <p className="text-sm text-muted">{t.common.loading}</p>;
 
   if (group === null) {
@@ -148,7 +161,7 @@ export default function GroupPage() {
           </h1>
           <p className="text-xs text-muted">
             {t.groups.type[group.type]} ·{" "}
-            {t.groups.members(group.memberIds.length)}
+            {t.groups.members(group.memberCount ?? 0)}
             {groupCounts
               ? ` · ${t.follow.followers(groupCounts.followers)}`
               : ""}

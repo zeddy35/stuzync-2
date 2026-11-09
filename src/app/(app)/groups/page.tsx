@@ -8,12 +8,12 @@ import { useAuth } from "@/contexts/auth-provider";
 import {
   discoverGroupsQuery,
   joinGroup,
-  myGroupsQuery,
   toGroup,
 } from "@/lib/groups";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { useI18n } from "@/i18n/provider";
 import type { Group } from "@/lib/types";
+import { useMyGroups } from "@/hooks/use-my-groups";
 import { GroupCard } from "@/components/groups/group-card";
 import { FollowButton } from "@/components/follow-button";
 import { CreateGroupForm } from "@/components/groups/create-group-form";
@@ -25,7 +25,13 @@ export default function GroupsPage() {
   const { profile } = useAuth();
   const { t } = useI18n();
   const g = t.groups;
-  const [mine, setMine] = useState<Group[] | null>(null);
+  const { groups: myGroups, error: myError } = useMyGroups(profile);
+  const mine = useMemo(
+    () =>
+      myGroups ? [...myGroups].sort((a, b) => a.name.localeCompare(b.name)) : null,
+    [myGroups],
+  );
+  const myIds = useMemo(() => new Set((myGroups ?? []).map((g) => g.id)), [myGroups]);
   const [discover, setDiscover] = useState<Group[] | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,31 +40,20 @@ export default function GroupsPage() {
   useEffect(() => {
     if (!profile) return;
     const onErr = (err: unknown) => setError(authErrorMessage(err, t));
-    const unsubMine = onSnapshot(
-      myGroupsQuery(profile),
-      (s) =>
-        setMine(
-          s.docs.map(toGroup).sort((a, b) => a.name.localeCompare(b.name)),
-        ),
-      onErr,
-    );
     const unsubDiscover = onSnapshot(
       discoverGroupsQuery(profile),
       (s) => setDiscover(s.docs.map(toGroup)),
       onErr,
     );
-    return () => {
-      unsubMine();
-      unsubDiscover();
-    };
+    return () => unsubDiscover();
   }, [profile, t]);
 
   const notJoined = useMemo(
     () =>
       (discover ?? []).filter(
-        (grp) => profile && !grp.memberIds.includes(profile.uid) && !grp.hidden,
+        (grp) => profile && !myIds.has(grp.id) && !grp.hidden,
       ),
-    [discover, profile],
+    [discover, profile, myIds],
   );
 
   async function onJoin(groupId: string) {
@@ -104,9 +99,9 @@ export default function GroupsPage() {
           </div>
         )}
 
-        {error && (
+        {(error || Boolean(myError)) && (
           <div className="mt-4">
-            <Alert>{error}</Alert>
+            <Alert>{error ?? authErrorMessage(myError, t)}</Alert>
           </div>
         )}
 

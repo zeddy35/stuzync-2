@@ -146,7 +146,7 @@ export default function SearchPage() {
                     </span>
                     <span className="block truncate text-xs text-muted">
                       {t.groups.type[g.type]} ·{" "}
-                      {t.groups.members(g.memberIds.length)}
+                      {t.groups.members(g.memberCount ?? 0)}
                     </span>
                   </span>
                 </Link>

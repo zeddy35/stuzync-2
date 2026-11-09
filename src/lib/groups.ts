@@ -3,10 +3,12 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  collectionGroup,
   deleteDoc,
   deleteField,
   doc,
   getDoc,
+  increment,
   limit,
   orderBy,
   query,
@@ -14,6 +16,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type DocumentData,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
@@ -35,14 +38,33 @@ export function toMessage(snap: QueryDocumentSnapshot<DocumentData>): Message {
   return { id: snap.id, ...(snap.data() as Omit<Message, "id">) };
 }
 
-/** Kullanıcının üye olduğu gruplar. Kural gereği üniversite filtresi zorunlu. */
-export function myGroupsQuery(profile: UserProfile) {
+/* ---------------- Üyelik: groups/{groupId}/members/{uid} ---------------- */
+
+export const memberRef = (groupId: string, uid: string) =>
+  doc(firestore(), "groups", groupId, "members", uid);
+
+/** Kullanıcının üyelikleri (tüm gruplardaki members belgeleri). */
+export function myMembershipsQuery(profile: UserProfile) {
   return query(
-    collection(firestore(), "groups"),
-    where("university", "==", profile.university),
-    where("memberIds", "array-contains", profile.uid),
+    collectionGroup(firestore(), "members"),
+    where("uid", "==", profile.uid),
   );
 }
+
+/** Bir grubun üyeleri (katılma sırasına göre). */
+export function membersQuery(groupId: string) {
+  return query(
+    collection(firestore(), "groups", groupId, "members"),
+    orderBy("joinedAt", "asc"),
+    limit(1000),
+  );
+}
+
+const memberDoc = (profile: UserProfile) => ({
+  uid: profile.uid,
+  university: profile.university,
+  joinedAt: serverTimestamp(),
+});
 
 /** Aynı üniversitedeki en yeni gruplar (keşfet). */
 export function discoverGroupsQuery(profile: UserProfile) {
@@ -67,14 +89,19 @@ export async function createGroup(
   name: string,
   type: GroupType,
 ) {
-  const ref = await addDoc(collection(firestore(), "groups"), {
+  // Grup ve kurucunun üyelik belgesi tek atomik işlemde yazılır (kurallar ikisini birlikte ister).
+  const ref = doc(collection(firestore(), "groups"));
+  const batch = writeBatch(firestore());
+  batch.set(ref, {
     name: name.trim(),
     type,
     university: profile.university,
     ownerId: profile.uid,
-    memberIds: [profile.uid],
+    memberCount: 1,
     createdAt: serverTimestamp(),
   });
+  batch.set(memberRef(ref.id, profile.uid), memberDoc(profile));
+  await batch.commit();
   void logResearchEvent(
     profile.uid,
     profile.researchConsent,
@@ -86,12 +113,15 @@ export async function createGroup(
 
 export async function joinGroup(profile: UserProfile, groupId: string) {
   // Çift tıklama / eşzamanlı istekte "zaten üye" durumu kurallarda reddedilir; önce kontrol et.
-  const snap = await getDoc(doc(firestore(), "groups", groupId));
-  if ((snap.data()?.memberIds as string[] | undefined)?.includes(profile.uid))
-    return;
-  await updateDoc(doc(firestore(), "groups", groupId), {
-    memberIds: arrayUnion(profile.uid),
+  if ((await getDoc(memberRef(groupId, profile.uid))).exists()) return;
+  // Üyelik belgesi ve üye sayacı aynı işlemde (kurallar sayacı gerçek üyelikle doğrular).
+  const batch = writeBatch(firestore());
+  batch.set(memberRef(groupId, profile.uid), memberDoc(profile));
+  batch.update(doc(firestore(), "groups", groupId), {
+    memberCount: increment(1),
+    lastMemberId: profile.uid,
   });
+  await batch.commit();
   void logResearchEvent(
     profile.uid,
     profile.researchConsent,
@@ -100,11 +130,20 @@ export async function joinGroup(profile: UserProfile, groupId: string) {
   );
 }
 
-export async function leaveGroup(profile: UserProfile, groupId: string) {
-  await updateDoc(doc(firestore(), "groups", groupId), {
-    memberIds: arrayRemove(profile.uid),
-    adminIds: arrayRemove(profile.uid),
+/** Üyelik belgesini siler, sayacı azaltır ve kişiyi yöneticilikten düşürür (tek işlem). */
+async function dropMember(groupId: string, uid: string) {
+  const batch = writeBatch(firestore());
+  batch.delete(memberRef(groupId, uid));
+  batch.update(doc(firestore(), "groups", groupId), {
+    memberCount: increment(-1),
+    lastMemberId: uid,
+    adminIds: arrayRemove(uid),
   });
+  await batch.commit();
+}
+
+export async function leaveGroup(profile: UserProfile, groupId: string) {
+  await dropMember(groupId, profile.uid);
 }
 
 /* ---------------- Grup yönetimi (kurucu) ---------------- */
@@ -119,10 +158,7 @@ export async function setGroupAdmin(groupId: string, uid: string, on: boolean) {
 }
 
 export async function removeMember(groupId: string, uid: string) {
-  await updateDoc(doc(firestore(), "groups", groupId), {
-    memberIds: arrayRemove(uid),
-    adminIds: arrayRemove(uid),
-  });
+  await dropMember(groupId, uid);
 }
 
 export async function renameGroup(groupId: string, name: string) {

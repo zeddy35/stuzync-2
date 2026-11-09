@@ -23,8 +23,7 @@ service firebase.storage {
     }
 
     function isMember(groupId) {
-      return request.auth.uid in
-        firestore.get(/databases/(default)/documents/groups/$(groupId)).data.memberIds;
+      return firestore.exists(/databases/(default)/documents/groups/$(groupId)/members/$(request.auth.uid));
     }
 
     function fileMeta(groupId, fileId) {
@@ -107,7 +106,7 @@ service firebase.storage {
     function groupAdminOf(groupId) {
       let g = firestore.get(/databases/(default)/documents/groups/$(groupId)).data;
       return g.ownerId == request.auth.uid
-        || (request.auth.uid in g.get('adminIds', []) && request.auth.uid in g.memberIds);
+        || (request.auth.uid in g.get('adminIds', []) && isMember(groupId));
     }
     function groupPhotoOk() {
       return request.resource.size < 2 * 1024 * 1024

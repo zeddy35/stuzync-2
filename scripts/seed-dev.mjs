@@ -137,9 +137,16 @@ for (const g of groups) {
     type: g.type,
     university: "adu",
     ownerId: g.owner,
-    memberIds: g.members,
+    memberCount: g.members.length,
     createdAt: ago(60 * 24 * 5),
   });
+  for (const uid of g.members) {
+    await db.doc(`groups/${g.id}/members/${uid}`).set({
+      uid,
+      university: "adu",
+      joinedAt: ago(60 * 24 * 5),
+    });
+  }
 }
 
 const nameOf = Object.fromEntries(people.map((p) => [p.id, p.name]));

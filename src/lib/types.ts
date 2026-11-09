@@ -52,7 +52,10 @@ export interface Group {
   type: GroupType;
   university: string;
   ownerId: string;
-  memberIds: string[];
+  /** Üye sayısı. Üyelerin kendisi groups/{groupId}/members/{uid} alt koleksiyonunda. */
+  memberCount?: number;
+  /** Sayacı değiştiren son üyelik (kurallar doğrulama için kullanır) */
+  lastMemberId?: string;
   /** Kurucunun atadığı grup yöneticileri (duyuru, etkinlik, kanal yönetimi) */
   adminIds?: string[];
   /** "approval": katılmak için sorular cevaplanır, yönetici onaylar */
@@ -68,6 +71,13 @@ export interface Group {
   photoStatus?: "approved" | "rejected" | "error";
   photoFile?: string;
   createdAt: Timestamp;
+}
+
+/** groups/{groupId}/members/{uid} */
+export interface GroupMember {
+  uid: string;
+  university: string;
+  joinedAt: Timestamp;
 }
 
 /** groups/{groupId}/messages/{messageId} */

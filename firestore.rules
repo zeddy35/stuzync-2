@@ -73,10 +73,6 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
-    function isMember(group) {
-      return request.auth.uid in group.memberIds;
-    }
-
     /**
      * Küfür / hakaret / nefret söylemi filtresi (çekirdek liste).
      * Daha kapsamlı sürümü (leetspeak, harf tekrarı, bölünmüş yazım) istemcide:
@@ -304,7 +300,9 @@ service cloud.firestore {
 
       allow create: if activeStudent()
         && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.memberIds == [request.auth.uid]
+        // Kurucunun üyelik belgesi aynı işlemde yazılır; sayaç 1 ile başlar.
+        && request.resource.data.memberCount == 1
+        && existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
         && request.resource.data.university == me().university
         && request.resource.data.type in ['class', 'community']
         && request.resource.data.name is string
@@ -317,37 +315,39 @@ service cloud.firestore {
                 && request.resource.data.description.size() <= 300
                 && clean(request.resource.data.description)))
         && request.resource.data.keys().hasOnly(
-             ['name', 'type', 'university', 'ownerId', 'memberIds', 'createdAt', 'description']);
+             ['name', 'type', 'university', 'ownerId', 'memberCount', 'createdAt', 'description']);
 
-      // Katılma: sadece kendini memberIds'e ekleyebilirsin.
-      // Ayrılma: sadece kendini çıkarabilirsin (yöneticiysen yöneticilikten de düşersin).
-      // Kurucu: adı değiştirir, yönetici atar / alır, üye çıkarır. Kurucu kendini çıkaramaz.
+      // Üyelik groups/{groupId}/members/{uid} alt koleksiyonunda (kim ekler/çıkarır orada denetlenir).
+      // Burada sadece sayaç: memberCount, aynı işlemde gerçekten eklenen/silinen üyelikle ±1 değişir.
+      // Ayrılan ya da çıkarılan kişi yöneticiyse aynı işlemde yöneticilikten de düşer.
+      // Kurucu: adı, açıklamayı, yöneticileri ve katılım ayarlarını değiştirir.
       allow update: if activeStudent()
         && resource.data.university == me().university
         && (
           (
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
-            && request.resource.data.memberIds.toSet().difference(resource.data.memberIds.toSet())
-                 == [request.auth.uid].toSet()
-            // Onaylı katılım açıksa kendini ekleyemezsin: istek gönderirsin, yönetici onaylar.
-            && resource.data.get('joinMode', 'open') != 'approval'
-            && resource.data.get('hidden', false) != true
-          )
-          || (
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'adminIds'])
-            && resource.data.ownerId != request.auth.uid
-            && resource.data.memberIds.toSet().difference(request.resource.data.memberIds.toSet())
-                 == [request.auth.uid].toSet()
-            && resource.data.get('adminIds', []).toSet()
-                 .difference(request.resource.data.get('adminIds', []).toSet())
-                 .hasOnly([request.auth.uid])
-            && request.resource.data.get('adminIds', []).toSet()
-                 .difference(resource.data.get('adminIds', []).toSet()).size() == 0
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['memberCount', 'lastMemberId', 'adminIds'])
+            && request.resource.data.lastMemberId is string
+            && (
+              (request.resource.data.memberCount == resource.data.get('memberCount', 0) + 1
+                && !exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.lastMemberId))
+                && existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.lastMemberId))
+                && request.resource.data.get('adminIds', []) == resource.data.get('adminIds', []))
+              || (request.resource.data.memberCount == resource.data.get('memberCount', 0) - 1
+                && request.resource.data.memberCount >= 0
+                && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.lastMemberId))
+                && !existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.lastMemberId))
+                && resource.data.get('adminIds', []).toSet()
+                     .difference(request.resource.data.get('adminIds', []).toSet())
+                     .hasOnly([request.resource.data.lastMemberId])
+                && request.resource.data.get('adminIds', []).toSet()
+                     .difference(resource.data.get('adminIds', []).toSet()).size() == 0)
+            )
           )
           || (
             resource.data.ownerId == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['name', 'adminIds', 'memberIds', 'description', 'photoURL', 'joinMode', 'joinQuestions'])
+                 .hasOnly(['name', 'adminIds', 'description', 'photoURL', 'joinMode', 'joinQuestions'])
             && request.resource.data.get('joinMode', 'open') in ['open', 'approval']
             && request.resource.data.get('joinQuestions', []) is list
             && request.resource.data.get('joinQuestions', []).size() <= 5
@@ -362,14 +362,12 @@ service cloud.firestore {
             && request.resource.data.name.size() >= 2
             && request.resource.data.name.size() <= 80
             && clean(request.resource.data.name)
-            // Kurucu sadece çıkarabilir (kimseyi zorla ekleyemez) ve kendini çıkaramaz.
-            && request.resource.data.memberIds.toSet().difference(resource.data.memberIds.toSet()).size() == 0
-            && request.auth.uid in request.resource.data.memberIds
-            // Yöneticiler üye olmak zorunda, en fazla 10 yönetici.
+            // En fazla 10 yönetici. Yeni atanan yönetici grubun üyesi olmalı
+            // (yönetici yetkisi ayrıca her işlemde üyelikle birlikte kontrol edilir: groupAdmin()).
             && request.resource.data.get('adminIds', []) is list
             && request.resource.data.get('adminIds', []).size() <= 10
-            && request.resource.data.memberIds.toSet()
-                 .hasAll(request.resource.data.get('adminIds', []))
+            && (request.resource.data.get('adminIds', []).size() <= resource.data.get('adminIds', []).size()
+                || exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.resource.data.adminIds[request.resource.data.adminIds.size() - 1])))
           )
         )
         // Moderatör: kişiyi hedef alan / uygunsuz topluluğu gizler ya da geri açar.
@@ -389,6 +387,11 @@ service cloud.firestore {
         return get(/databases/$(database)/documents/groups/$(groupId)).data;
       }
 
+      /** Bu grubun üyesi mi? (groups/{groupId}/members/{uid} belgesi) */
+      function amMember() {
+        return exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+      }
+
       function moderatesGroup() {
         return isModerator() && group().university == me().university;
       }
@@ -401,15 +404,58 @@ service cloud.firestore {
       /** Grubun kurucusu ya da yöneticisi mi? */
       function groupAdmin() {
         return group().ownerId == request.auth.uid
-          || (request.auth.uid in group().get('adminIds', []) && isMember(group()));
+          || (request.auth.uid in group().get('adminIds', []) && amMember());
+      }
+
+      // ---------- groups/{groupId}/members/{uid} ----------
+      // Üyelik. Aynı kampüsteki öğrenciler üye listesini görür.
+      // Katılma: kişi sadece kendini ekler (açık katılım) ya da kurucu grupla birlikte kendini ekler.
+      // Ayrılma: kişi kendini çıkarır (kurucu hariç). Kurucu başkasını çıkarabilir.
+      // Her ekleme/çıkarma aynı işlemde grup sayacını (memberCount) ±1 değiştirmek zorunda.
+      // Onaylı katılımda kişiyi Cloud Functions (Admin SDK) ekler.
+      match /members/{uid} {
+        function groupPath() {
+          return /databases/$(database)/documents/groups/$(groupId);
+        }
+
+        allow read: if (verifiedStudent() && resource.data.university == me().university)
+          || isAdmin();
+
+        allow create: if activeStudent()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['uid', 'university', 'joinedAt'])
+          && request.resource.data.uid == uid
+          && request.resource.data.university == me().university
+          && request.resource.data.joinedAt == request.time
+          && (
+            // Kurucu: grup aynı işlemde oluşturuluyor
+            (!exists(groupPath())
+              && getAfter(groupPath()).data.ownerId == request.auth.uid
+              && getAfter(groupPath()).data.university == me().university)
+            // Açık katılım
+            || (exists(groupPath())
+              && group().university == me().university
+              && group().get('joinMode', 'open') != 'approval'
+              && group().get('hidden', false) != true
+              && getAfter(groupPath()).data.get('memberCount', 0) == group().get('memberCount', 0) + 1)
+          );
+
+        allow update: if false;
+
+        allow delete: if verifiedStudent()
+          && (
+            (request.auth.uid == uid && group().ownerId != uid)
+            || (group().ownerId == request.auth.uid && uid != request.auth.uid)
+          )
+          && getAfter(groupPath()).data.get('memberCount', 0) == group().get('memberCount', 0) - 1;
       }
 
       // ---------- groups/{groupId}/messages/{messageId} ----------
       match /messages/{messageId} {
-        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+        allow read: if verifiedStudent() && (amMember() || moderatesGroup());
 
         allow create: if activeStudent()
-          && isMember(group())
+          && amMember()
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.authorName == me().displayName
           && request.resource.data.text is string
@@ -420,7 +466,7 @@ service cloud.firestore {
 
         allow update: if activeStudent()
           && resource.data.authorId == request.auth.uid
-          && isMember(group())
+          && amMember()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
@@ -441,7 +487,7 @@ service cloud.firestore {
           && request.auth.uid == uid
           && group().university == me().university
           && group().get('joinMode', 'open') == 'approval'
-          && !(request.auth.uid in group().memberIds)
+          && !amMember()
           && request.resource.data.displayName == me().displayName
           && request.resource.data.answers is list
           && request.resource.data.answers.size() <= 5
@@ -470,7 +516,7 @@ service cloud.firestore {
                                  'photoURL', 'photoStatus', 'photoFile']);
         }
 
-        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+        allow read: if verifiedStudent() && (amMember() || moderatesGroup());
         allow create: if activeStudent()
           && groupAdmin()
           && validChannel()
@@ -491,9 +537,9 @@ service cloud.firestore {
         }
 
         match /messages/{messageId} {
-          allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+          allow read: if verifiedStudent() && (amMember() || moderatesGroup());
           allow create: if activeStudent()
-            && isMember(group())
+            && amMember()
             && (channel().adminOnly == false || groupAdmin())
             && request.resource.data.authorId == request.auth.uid
             && request.resource.data.authorName == me().displayName
@@ -513,10 +559,10 @@ service cloud.firestore {
       // Dosyanın kendisi Storage'da (groups/{groupId}/...), burada sadece meta verisi durur.
       // Görseller "pending" başlar; yapay zeka denetimi (Cloud Function) "approved" ya da "rejected" yapar.
       match /files/{fileId} {
-        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup());
+        allow read: if verifiedStudent() && (amMember() || moderatesGroup());
 
         allow create: if activeStudent()
-          && isMember(group())
+          && amMember()
           && request.resource.data.uploaderId == request.auth.uid
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
@@ -545,7 +591,7 @@ service cloud.firestore {
       // ---------- groups/{groupId}/announcements/{announcementId} ----------
       // Duyuruları grubun kurucusu ve yöneticileri yayınlar; tüm üyeler okur.
       match /announcements/{announcementId} {
-        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup() || followsGroup());
+        allow read: if verifiedStudent() && (amMember() || moderatesGroup() || followsGroup());
 
         allow create: if activeStudent()
           && groupAdmin()
@@ -571,7 +617,7 @@ service cloud.firestore {
       // Etkinliği grup sahibi oluşturur; üyeler sadece kendilerini katılımcı
       // listesine ekleyip çıkarabilir (RSVP).
       match /events/{eventId} {
-        allow read: if verifiedStudent() && (isMember(group()) || moderatesGroup() || followsGroup());
+        allow read: if verifiedStudent() && (amMember() || moderatesGroup() || followsGroup());
 
         allow create: if activeStudent()
           && groupAdmin()
@@ -594,7 +640,7 @@ service cloud.firestore {
                ['title', 'description', 'location', 'startsAt', 'createdBy', 'attendeeIds', 'createdAt']);
 
         allow update: if activeStudent()
-          && isMember(group())
+          && amMember()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['attendeeIds'])
           && (
             request.resource.data.attendeeIds.toSet().difference(resource.data.attendeeIds.toSet())
@@ -606,6 +652,11 @@ service cloud.firestore {
         allow delete: if verifiedStudent()
           && (groupAdmin() || moderatesGroup());
       }
+    }
+
+    // Kişinin kendi üyelikleri (tüm gruplarda): collectionGroup('members').where('uid', '==', uid)
+    match /{path=**}/members/{memberId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
     // ---------- posts/{postId} ----------

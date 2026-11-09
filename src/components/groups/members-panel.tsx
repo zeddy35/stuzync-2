@@ -2,7 +2,8 @@
 
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { onSnapshot } from "firebase/firestore";
 import { Crown, ShieldCheck, ShieldOff, Trash2, UserMinus } from "lucide-react";
 import { useI18n } from "@/i18n/provider";
 import { useRouter } from "next/navigation";
@@ -13,6 +14,7 @@ import { authErrorMessage } from "@/lib/auth-errors";
 import { checkText } from "@/lib/moderation/word-filter";
 import {
   deleteGroup,
+  membersQuery,
   removeMember,
   renameGroup,
   setGroupAdmin,
@@ -50,10 +52,22 @@ export function MembersPanel({
   } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  // Üyeler: groups/{id}/members alt koleksiyonu (katılma sırasıyla)
+  const [memberIds, setMemberIds] = useState<string[]>([]);
+  useEffect(
+    () =>
+      onSnapshot(
+        membersQuery(group.id),
+        (s) => setMemberIds(s.docs.map((d) => d.id)),
+        (err) => setStatus({ tone: "danger", text: authErrorMessage(err, t) }),
+      ),
+    [group.id, t],
+  );
+
   // Sıra: kurucu, yöneticiler, sonra üyeler
   const rank = (uid: string) =>
     uid === group.ownerId ? 0 : admins.includes(uid) ? 1 : 2;
-  const members = [...group.memberIds].sort((a, b) => rank(a) - rank(b));
+  const members = [...memberIds].sort((a, b) => rank(a) - rank(b));
 
   async function run(id: string, fn: () => Promise<void>) {
     setBusy(id);
