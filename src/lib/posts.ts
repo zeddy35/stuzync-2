@@ -187,6 +187,7 @@ export async function addComment(
   });
   batch.update(doc(firestore(), "posts", postId), {
     commentCount: increment(1),
+    lastCommentId: ref.id,
   });
   await batch.commit();
   void logResearchEvent(
@@ -203,6 +204,7 @@ export async function deleteComment(post: Post, commentId: string) {
   if (post.commentCount > 0) {
     batch.update(doc(firestore(), "posts", post.id), {
       commentCount: increment(-1),
+      lastCommentId: commentId,
     });
   }
   await batch.commit();

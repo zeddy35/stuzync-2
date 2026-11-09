@@ -18,6 +18,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  writeBatch,
 } from "firebase/firestore";
 
 let env;
@@ -393,13 +394,35 @@ describe("posts (kampüs akışı)", () => {
     );
   });
 
-  it("yorum sayacı bir seferde en fazla 1 değişebilir", async () => {
-    await assertSucceeds(
-      updateDoc(doc(db(ayse), "posts/p1"), { commentCount: 1 }),
+  it("yorum sayacı sadece gerçek yorumla birlikte değişir", async () => {
+    // Yorumsuz sayaç oynatma
+    await assertFails(
+      updateDoc(doc(db(ayse), "posts/p1"), { commentCount: 1, lastCommentId: "yok" }),
     );
     await assertFails(
       updateDoc(doc(db(ayse), "posts/p1"), { commentCount: 50 }),
     );
+    // Yorum + sayaç aynı işlemde
+    const fs = db(ayse);
+    const batch = writeBatch(fs);
+    batch.set(doc(fs, "posts/p1/comments/c1"), {
+      authorId: "ayse",
+      authorName: "ayse",
+      text: "güzel",
+      hidden: false,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(doc(fs, "posts/p1"), { commentCount: 1, lastCommentId: "c1" });
+    await assertSucceeds(batch.commit());
+    // Aynı yorumla ikinci kez artırılamaz
+    await assertFails(
+      updateDoc(doc(fs, "posts/p1"), { commentCount: 2, lastCommentId: "c1" }),
+    );
+    // Silme + azaltma aynı işlemde
+    const del = writeBatch(fs);
+    del.delete(doc(fs, "posts/p1/comments/c1"));
+    del.update(doc(fs, "posts/p1"), { commentCount: 0, lastCommentId: "c1" });
+    await assertSucceeds(del.commit());
   });
 });
 
@@ -455,7 +478,7 @@ describe("kenar durumları", () => {
       });
     });
     await assertFails(
-      updateDoc(doc(db(ayse), "posts/p0"), { commentCount: -1 }),
+      updateDoc(doc(db(ayse), "posts/p0"), { commentCount: -1, lastCommentId: "x" }),
     );
   });
 });

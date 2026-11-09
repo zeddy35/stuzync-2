@@ -136,6 +136,8 @@ export interface Post {
   attachments?: PostAttachment[];
   /** Yazar düzenlediyse son düzenleme zamanı */
   editedAt?: Timestamp;
+  /** Yorum sayacını değiştiren son yorumun kimliği (kurallar doğrulama için kullanır) */
+  lastCommentId?: string;
   createdAt: Timestamp;
 }
 

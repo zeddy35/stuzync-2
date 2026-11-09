@@ -403,8 +403,13 @@ service cloud.firestore {
 
         allow update: if activeStudent()
           && resource.data.authorId == request.auth.uid
+          && isMember(group())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'editedAt'])
-          && clean(request.resource.data.text);
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 4000
+          && clean(request.resource.data.text)
+          && request.resource.data.editedAt == request.time;
 
         allow delete: if verifiedStudent()
           && (resource.data.authorId == request.auth.uid || groupAdmin() || moderatesGroup());
@@ -678,10 +683,19 @@ service cloud.firestore {
             )
           )
           || (
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentCount'])
-            && (request.resource.data.commentCount == resource.data.commentCount + 1
-              || request.resource.data.commentCount == resource.data.commentCount - 1)
+            // Yorum sayacı: sadece aynı işlemde gerçekten eklenen / silinen yorum için ±1.
+            // lastCommentId o yorumun kimliğidir; yorumsuz sayaç oynatma reddedilir.
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentCount', 'lastCommentId'])
+            && request.resource.data.lastCommentId is string
             && request.resource.data.commentCount >= 0
+            && (
+              (request.resource.data.commentCount == resource.data.commentCount + 1
+                && !exists(/databases/$(database)/documents/posts/$(postId)/comments/$(request.resource.data.lastCommentId))
+                && existsAfter(/databases/$(database)/documents/posts/$(postId)/comments/$(request.resource.data.lastCommentId)))
+              || (request.resource.data.commentCount == resource.data.commentCount - 1
+                && exists(/databases/$(database)/documents/posts/$(postId)/comments/$(request.resource.data.lastCommentId))
+                && !existsAfter(/databases/$(database)/documents/posts/$(postId)/comments/$(request.resource.data.lastCommentId)))
+            )
           )
           || (
             isModerator()

@@ -54,9 +54,11 @@ service firebase.storage {
 
       allow update: if false;
 
-      // Yükleyen kişi ya da o üniversitenin moderatörü silebilir (yapay zeka Admin SDK ile siler).
+      // Yükleyen kişi, grubun kurucusu/yöneticisi ya da o üniversitenin moderatörü silebilir
+      // (Firestore'daki meta veriyi silebilenler dosyayı da silebilmeli, yoksa yetim dosya kalır).
       allow delete: if verifiedStudent() && (
         resource.metadata.uploaderId == request.auth.uid
+        || groupAdminOf(groupId)
         || (firestore.exists(/databases/(default)/documents/moderators/$(request.auth.uid))
             && firestore.get(/databases/(default)/documents/moderators/$(request.auth.uid)).data.university
                == firestore.get(/databases/(default)/documents/groups/$(groupId)).data.university)

@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  increment,
   limit,
   orderBy,
   query,
@@ -10,6 +11,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type DocumentData,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
@@ -144,6 +146,21 @@ export async function removeContent(
     await deleteObject(ref(storage(), target.storagePath)).catch((err) => {
       if (err?.code !== "storage/object-not-found") throw err;
     });
+  }
+  // Yorumsa gönderideki yorum sayacı da aynı işlemde azalır (kurallar bunu doğrular).
+  const comment = /^posts\/([^/]+)\/comments\/([^/]+)$/.exec(path);
+  if (comment) {
+    const [, postId, commentId] = comment;
+    const post = await getDoc(doc(firestore(), "posts", postId));
+    const batch = writeBatch(firestore());
+    batch.delete(doc(firestore(), path));
+    if ((post.data()?.commentCount ?? 0) > 0)
+      batch.update(post.ref, {
+        commentCount: increment(-1),
+        lastCommentId: commentId,
+      });
+    await batch.commit();
+    return;
   }
   await deleteDoc(doc(firestore(), path));
 }
