@@ -20,6 +20,7 @@ import type { UserProfile } from "@/lib/types";
 import { isEduTrEmail, universityKeyFromEmail } from "@/lib/edu";
 import { isModerator as checkModerator } from "@/lib/moderation/reports";
 import { isAdmin as checkAdmin } from "@/lib/admin";
+import { getRestriction } from "@/lib/moderation/restrictions";
 import { installErrorReporter } from "@/lib/error-log";
 
 interface AuthState {
@@ -57,7 +58,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const ref = doc(firestore(), "users", u.uid);
     const snap = await getDoc(ref);
     if (snap.exists()) {
-      setProfile(snap.data() as UserProfile);
+      const data = snap.data() as UserProfile;
+      // Asıl kısıt restrictions/{e-posta} belgesinde; profil alanı eksik kalsa bile arayüz bilsin.
+      const r = u.email ? await getRestriction(u.email) : null;
+      setProfile(
+        r
+          ? {
+              ...data,
+              banned: r.banned || data.banned,
+              nameLocked: r.nameLocked || data.nameLocked,
+            }
+          : data,
+      );
       return;
     }
     // Kendini onarma: kayıt sırasında profil yazılamadıysa (ağ kopması vb.)

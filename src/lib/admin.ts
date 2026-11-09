@@ -187,8 +187,16 @@ export async function setOfficial(uid: string, official: boolean) {
   await updateDoc(doc(firestore(), "users", uid), { official });
 }
 
-export async function setUserBanned(uid: string, banned: boolean) {
-  await updateDoc(doc(firestore(), "users", uid), { banned });
+/** Yönetici: kısıtlama (restrictions/{e-posta} + profil görüntüsü). */
+export async function setUserBanned(
+  adminUid: string,
+  user: UserProfile,
+  banned: boolean,
+) {
+  const { targetFromProfile, updateRestriction } = await import(
+    "@/lib/moderation/restrictions"
+  );
+  await updateRestriction(adminUid, await targetFromProfile(user), { banned });
 }
 
 export async function setPinned(postId: string, pinned: boolean) {

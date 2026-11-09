@@ -32,9 +32,27 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    /**
+     * Kısıtlamalar (ban, isim kilidi) restrictions/{e-posta} belgesinde tutulur.
+     * E-postaya bağlı olduğu için profil ya da hesap silinip yeniden açılsa bile kısıt sürer.
+     */
+    function myRestrictionPath() {
+      return /databases/$(database)/documents/restrictions/$(request.auth.token.email.lower());
+    }
+
+    function notBanned() {
+      return !exists(myRestrictionPath())
+        || get(myRestrictionPath()).data.get('banned', false) != true;
+    }
+
+    function myNameLocked() {
+      return exists(myRestrictionPath())
+        && get(myRestrictionPath()).data.get('nameLocked', false) == true;
+    }
+
     /** Moderatörlerce kısıtlanmamış, doğrulanmış öğrenci: içerik üretebilir. */
     function activeStudent() {
-      return verifiedStudent() && me().get('banned', false) != true;
+      return verifiedStudent() && notBanned();
     }
 
     /** Kendi üniversitesinin moderatörü mü? (moderators/{uid} sadece konsoldan eklenir) */
@@ -86,6 +104,40 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- restrictions/{email} ----------
+    // Ban ve isim kilidi. Kimlik e-posta olduğu için hesap silinip yeniden açılınca da geçerli.
+    // Kişi kendi kaydını okur (uygulama "kısıtlı" uyarısı gösterir). Moderatör kendi üniversitesindeki
+    // (kendisi hariç) öğrenciler için yazar; users/{uid} belgesindeki banned/nameLocked sadece görüntü içindir.
+    match /restrictions/{email} {
+      function validRestriction() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['uid', 'displayName', 'university', 'banned', 'nameLocked',
+                                 'lockedName', 'updatedBy', 'updatedAt'])
+          && d.uid is string
+          && d.displayName is string && d.displayName.size() <= 80
+          && d.university == me().university
+          && d.banned is bool
+          && d.nameLocked is bool
+          && (d.nameLocked == false
+              || (d.lockedName is string && d.lockedName.size() >= 2 && d.lockedName.size() <= 80))
+          && d.updatedBy == request.auth.uid
+          && d.updatedAt == request.time;
+      }
+
+      allow read: if (signedIn() && request.auth.token.email is string
+                      && request.auth.token.email.lower() == email)
+        || (isModerator() && resource.data.university == me().university)
+        || isAdmin();
+
+      allow create, update: if (isModerator() || isAdmin())
+        && email.matches('^[^@]+@([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+edu[.]tr$')
+        && email.matches('.*[@.]' + me().university + '[.]edu[.]tr$')
+        && request.auth.token.email.lower() != email
+        && validRestriction();
+
+      allow delete: if isAdmin();
+    }
+
     // ---------- admins/{uid} ----------
     // Sadece Firebase Console'dan eklenir; uygulama içinden kimse yönetici olamaz.
     match /admins/{uid} {
@@ -109,7 +161,12 @@ service cloud.firestore {
         && request.resource.data.uid == uid
         && request.resource.data.email == request.auth.token.email.lower()
         && request.resource.data.university is string
+        && request.resource.data.university.matches('^[a-z0-9-]+$')
         && request.auth.token.email.lower().matches('.*[@.]' + request.resource.data.university + '[.]edu[.]tr$')
+        // Kısıtlı (banlı) hesap profilini silip yeniden açamaz; kilitli isim yeni profilde de geçerli.
+        && notBanned()
+        && (!myNameLocked()
+            || request.resource.data.displayName == get(myRestrictionPath()).data.lockedName)
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 80
@@ -133,7 +190,7 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['displayName', 'department', 'classYear', 'researchConsent', 'photoURL', 'headline'])
           // Kimlik taklidi nedeniyle moderatörün kilitlediği isim öğrenci tarafından değiştirilemez.
-          && !(resource.data.get('nameLocked', false) == true
+          && !((resource.data.get('nameLocked', false) == true || myNameLocked())
                && request.resource.data.displayName != resource.data.displayName)
           && (!('headline' in request.resource.data)
               || (request.resource.data.headline is string

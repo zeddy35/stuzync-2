@@ -315,7 +315,7 @@ export default function AdminPage() {
                           )
                             return;
                           void run(u.uid, () =>
-                            setUserBanned(u.uid, !u.banned),
+                            setUserBanned(profile.uid, u, !u.banned),
                           );
                         }}
                       >

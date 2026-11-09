@@ -44,10 +44,11 @@ export function NameFixButton({ user }: { user: UserProfile }) {
     const v = name.trim();
     if (v.length < 2) return;
     if (!checkText(v).ok) return setError(t.moderation.blocked);
+    if (!profile) return;
     setBusy(true);
     setError(null);
     try {
-      await fixUserName(user.uid, v, locked);
+      await fixUserName(profile.uid, user, v, locked);
       setOpen(false);
     } catch (err) {
       setError(authErrorMessage(err, t));

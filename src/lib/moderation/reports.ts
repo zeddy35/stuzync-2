@@ -16,10 +16,15 @@ import {
 import { FirebaseError } from "firebase/app";
 import { deleteObject, ref } from "firebase/storage";
 import { firestore, storage } from "@/lib/firebase/client";
+import {
+  targetFromProfile,
+  updateRestriction,
+} from "@/lib/moderation/restrictions";
 import type {
   Report,
   ReportReason,
   ReportTargetType,
+  Restriction,
   UserProfile,
 } from "@/lib/types";
 
@@ -89,13 +94,6 @@ export function openReportsQuery(university: string) {
   );
 }
 
-export function bannedUsersQuery(university: string) {
-  return query(
-    collection(firestore(), "users"),
-    where("university", "==", university),
-    where("banned", "==", true),
-  );
-}
 
 export async function isModerator(uid: string): Promise<boolean> {
   try {
@@ -150,8 +148,28 @@ export async function removeContent(
   await deleteDoc(doc(firestore(), path));
 }
 
-export async function setBanned(uid: string, banned: boolean) {
-  await updateDoc(doc(firestore(), "users", uid), { banned });
+/** Moderatör: öğrenciyi kısıtlar / kısıtı kaldırır (restrictions/{e-posta} + profil görüntüsü). */
+export async function setBanned(me: string, uid: string, banned: boolean) {
+  const snap = await getDoc(doc(firestore(), "users", uid));
+  if (!snap.exists()) throw new Error("user-not-found");
+  const target = await targetFromProfile(snap.data() as UserProfile);
+  await updateRestriction(me, target, { banned });
+}
+
+/** Kısıtlılar listesinden kaldırma: profil silinmiş olsa bile kısıt kaydı güncellenir. */
+export async function liftBan(me: string, r: Restriction & { email: string }) {
+  const exists = (await getDoc(doc(firestore(), "users", r.uid))).exists();
+  await updateRestriction(
+    me,
+    {
+      uid: r.uid,
+      email: r.email,
+      university: r.university,
+      displayName: r.displayName,
+    },
+    { banned: false },
+    exists,
+  );
 }
 
 /** Sadece gönderi ve yorumlar "gizlenebilir"; diğerleri silinir. */
@@ -165,12 +183,14 @@ export async function unhideContent(path: string) {
 
 /** Moderatör/yönetici: kimlik taklidi yapan hesabın adını düzeltir ve kilitler. */
 export async function fixUserName(
-  uid: string,
+  me: string,
+  user: UserProfile,
   displayName: string,
   locked = true,
 ) {
-  await updateDoc(doc(firestore(), "users", uid), {
-    displayName: displayName.trim(),
+  const target = await targetFromProfile(user);
+  await updateRestriction(me, target, {
     nameLocked: locked,
+    lockedName: displayName.trim(),
   });
 }

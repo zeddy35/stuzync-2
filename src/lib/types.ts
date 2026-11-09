@@ -27,6 +27,18 @@ export interface UserProfile {
   createdAt: Timestamp;
 }
 
+/** restrictions/{email}: ban ve isim kilidi (asıl yetki burada, profil alanları görüntü içindir) */
+export interface Restriction {
+  uid: string;
+  displayName: string;
+  university: string;
+  banned: boolean;
+  nameLocked: boolean;
+  lockedName?: string;
+  updatedBy: string;
+  updatedAt: Timestamp;
+}
+
 export type GroupType = "class" | "community";
 
 /** groups/{groupId} */

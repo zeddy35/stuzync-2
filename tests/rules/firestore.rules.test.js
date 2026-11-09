@@ -11,6 +11,7 @@ import {
   addDoc,
   arrayUnion,
   collection,
+  deleteDoc,
   deleteField,
   doc,
   getDoc,
@@ -559,7 +560,15 @@ describe("moderasyon", () => {
 
   it("kısıtlanan kullanıcı paylaşım yapamaz ama okuyabilir", async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
-      await updateDoc(doc(ctx.firestore(), "users/ali"), { banned: true });
+      await setDoc(doc(ctx.firestore(), "restrictions", ali.email), {
+        uid: "ali",
+        displayName: "ali",
+        university: "adu",
+        banned: true,
+        nameLocked: false,
+        updatedBy: "mod",
+        updatedAt: new Date(),
+      });
     });
     await assertFails(setDoc(doc(db(ali), "posts/b1"), post(ali, "merhaba")));
     await assertSucceeds(getDoc(doc(db(ali), "posts/kotu")));
@@ -1332,6 +1341,121 @@ describe("kimlik taklidi: isim kilidi", () => {
   it("öğrenci başkasının ismini düzeltemez", async () => {
     await assertFails(
       updateDoc(doc(db(ali), "users/ayse"), { displayName: "Sahte" }),
+    );
+  });
+});
+
+describe("kısıtlar (restrictions/{e-posta})", () => {
+  const mod = { uid: "mod3", email: "mod3@ogr.adu.edu.tr" };
+  const restriction = (over = {}) => ({
+    uid: "ali",
+    displayName: "ali",
+    university: "adu",
+    banned: true,
+    nameLocked: false,
+    updatedBy: "mod3",
+    updatedAt: serverTimestamp(),
+    ...over,
+  });
+  const profile = (u, name = "Yeni Hesap") => ({
+    uid: u.uid,
+    displayName: name,
+    email: u.email,
+    university: "adu",
+    researchConsent: false,
+    createdAt: serverTimestamp(),
+  });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const fs = ctx.firestore();
+      await setDoc(doc(fs, "users", "mod3"), {
+        uid: "mod3",
+        displayName: "Moderatör",
+        email: mod.email,
+        university: "adu",
+        researchConsent: false,
+        createdAt: new Date(),
+      });
+      await setDoc(doc(fs, "moderators", "mod3"), { university: "adu" });
+    });
+  });
+
+  it("moderatör kendi üniversitesindeki öğrenciyi kısıtlar, öğrenci kısıtlayamaz", async () => {
+    await assertSucceeds(
+      setDoc(doc(db(mod), "restrictions", ali.email), restriction()),
+    );
+    await assertFails(
+      setDoc(doc(db(ayse), "restrictions", ali.email), {
+        ...restriction(),
+        updatedBy: "ayse",
+      }),
+    );
+  });
+
+  it("moderatör başka üniversiteyi ve kendini kısıtlayamaz", async () => {
+    await assertFails(
+      setDoc(
+        doc(db(mod), "restrictions", ege.email),
+        restriction({ uid: "ege", university: "ege" }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(db(mod), "restrictions", ege.email),
+        restriction({ uid: "ege" }),
+      ),
+    );
+    await assertFails(
+      setDoc(doc(db(mod), "restrictions", mod.email), restriction({ uid: "mod3" })),
+    );
+  });
+
+  it("kişi kendi kısıt kaydını okur, başkasınınkini okuyamaz", async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "restrictions", ali.email), {
+        ...restriction(),
+        updatedAt: new Date(),
+      }),
+    );
+    await assertSucceeds(getDoc(doc(db(ali), "restrictions", ali.email)));
+    await assertFails(getDoc(doc(db(ayse), "restrictions", ali.email)));
+  });
+
+  it("banlı kullanıcı profilini silip yeniden açarak bandan kurtulamaz", async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "restrictions", ali.email), {
+        ...restriction(),
+        updatedAt: new Date(),
+      }),
+    );
+    await assertSucceeds(deleteDoc(doc(db(ali), "users", "ali")));
+    await assertFails(setDoc(doc(db(ali), "users", "ali"), profile(ali)));
+  });
+
+  it("kilitli isim yeni profilde de geçerli", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "restrictions", ali.email), {
+        ...restriction({ banned: false, nameLocked: true, lockedName: "Ali Gerçek" }),
+        updatedAt: new Date(),
+      });
+      await deleteDoc(doc(ctx.firestore(), "users", "ali"));
+    });
+    await assertFails(
+      setDoc(doc(db(ali), "users", "ali"), profile(ali, "Taklit İsim")),
+    );
+    await assertSucceeds(
+      setDoc(doc(db(ali), "users", "ali"), profile(ali, "Ali Gerçek")),
+    );
+  });
+
+  it("üniversite anahtarı sadece küçük harf, rakam ve tire olabilir", async () => {
+    const yeni = { uid: "yeni", email: "yeni@ogr.adu.edu.tr" };
+    await assertFails(
+      setDoc(doc(db(yeni, false), "users", "yeni"), {
+        ...profile(yeni),
+        university: "a.u",
+      }),
     );
   });
 });
