@@ -727,6 +727,14 @@ export const moderateChannel = onDocumentWritten(
  */
 async function notify(uid, id, data) {
   if (!uid) return;
+  // Arada engel varsa bildirim gönderilmez (etiketleme, yanıt, takip, DM...).
+  if (data.actorId && data.actorId !== uid) {
+    const [a, b] = await Promise.all([
+      db.doc(`blocks/${uid}__${data.actorId}`).get(),
+      db.doc(`blocks/${data.actorId}__${uid}`).get(),
+    ]);
+    if (a.exists || b.exists) return;
+  }
   await db
     .doc(`users/${uid}/notifications/${id}`)
     .set({ ...data, read: false, createdAt: FieldValue.serverTimestamp() });

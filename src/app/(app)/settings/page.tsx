@@ -9,6 +9,7 @@ import { ProfileForm } from "@/components/settings/profile-form";
 import { AvatarForm } from "@/components/settings/avatar-form";
 import { ExperienceSection } from "@/components/profile/experience-section";
 import { DeleteAccount } from "@/components/settings/delete-account";
+import { BlockedList } from "@/components/settings/blocked-list";
 
 export default function SettingsPage() {
   const { t, preference, setPreference } = useI18n();
@@ -68,6 +69,8 @@ export default function SettingsPage() {
           })}
         </div>
       </section>
+
+      {profile && <BlockedList />}
 
       {profile && <DeleteAccount profile={profile} />}
     </div>

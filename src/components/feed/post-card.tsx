@@ -3,7 +3,8 @@
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ReportButton } from "@/components/moderation/report-button";
 import { checkText } from "@/lib/moderation/word-filter";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useBlocks } from "@/lib/blocks";
 import { onSnapshot } from "firebase/firestore";
 import {
   BadgeCheck,
@@ -65,7 +66,13 @@ export function PostCard({
   const authorMeta = useUserMeta(post.authorId);
   const date = post.createdAt?.toDate();
   const [open, setOpen] = useState(defaultOpen);
-  const [comments, setComments] = useState<Comment[] | null>(null);
+  const [allComments, setComments] = useState<Comment[] | null>(null);
+  const { isHidden } = useBlocks();
+  // Engellenen / engelleyen kişilerin yorumları gösterilmez.
+  const comments = useMemo(
+    () => allComments && allComments.filter((c) => !isHidden(c.authorId)),
+    [allComments, isHidden],
+  );
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");

@@ -21,11 +21,14 @@ import { Avatar } from "@/components/ui/avatar";
 import { OfficialBadge } from "@/components/ui/official-badge";
 import { ReportButton } from "@/components/moderation/report-button";
 import { NameFixButton } from "@/components/moderation/name-fix-button";
+import { BlockButton } from "@/components/block-button";
+import { useBlocks } from "@/lib/blocks";
 import { ExperienceSection } from "@/components/profile/experience-section";
 import { PostCard } from "@/components/feed/post-card";
 import { Alert } from "@/components/ui/alert";
 
 export default function ProfilePage() {
+  const { isHidden } = useBlocks();
   const { uid } = useParams<{ uid: string }>();
   const { profile: me } = useAuth();
   const { t } = useI18n();
@@ -104,7 +107,7 @@ export default function ProfilePage() {
                 <FollowButton target={uid} />
                 <button
                   type="button"
-                  disabled={opening || me.banned}
+                  disabled={opening || me.banned || isHidden(uid)}
                   onClick={async () => {
                     setOpening(true);
                     try {
@@ -124,6 +127,7 @@ export default function ProfilePage() {
                 <ReportButton
                   target={{ type: "user", path: `users/${uid}`, authorId: uid }}
                 />
+                <BlockButton uid={uid} name={user.displayName} />
                 <NameFixButton user={user} />
               </div>
             )}

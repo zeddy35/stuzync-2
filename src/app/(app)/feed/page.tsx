@@ -15,6 +15,7 @@ import {
 } from "firebase/firestore";
 import { firestore } from "@/lib/firebase/client";
 import { OFFICIAL_ID, useFollow } from "@/lib/follows";
+import { useBlocks } from "@/lib/blocks";
 import { cn } from "@/lib/cn";
 import { useAuth } from "@/contexts/auth-provider";
 import { useI18n } from "@/i18n/provider";
@@ -50,6 +51,7 @@ export default function FeedPage() {
   // "Takip ettiklerin": takip edilen kişilerin (ilk 30) ve StuZync'in resmi gönderileri
   const [tab, setTab] = useState<"all" | "following">("all");
   const { following } = useFollow();
+  const { isHidden } = useBlocks();
   const [followPosts, setFollowPosts] = useState<Post[] | null>(null);
   const followKey = [...following].sort().join(",");
   useEffect(() => {
@@ -119,12 +121,14 @@ export default function FeedPage() {
   }, [profile, tab, followKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sabitlenmiş gönderiler en üstte; akışta ikinci kez görünmez.
+  // Engellenen / engelleyen kişilerin gönderileri gösterilmez.
   const ordered = useMemo(() => {
-    if (tab === "following") return followPosts;
+    const visible = (list: Post[]) => list.filter((p) => !isHidden(p.authorId));
+    if (tab === "following") return followPosts && visible(followPosts);
     if (posts === null) return null;
     const ids = new Set(pinned.map((p) => p.id));
-    return [...pinned, ...posts.filter((p) => !ids.has(p.id))];
-  }, [posts, pinned, tab, followPosts]);
+    return visible([...pinned, ...posts.filter((p) => !ids.has(p.id))]);
+  }, [posts, pinned, tab, followPosts, isHidden]);
 
   useEffect(() => {
     if (!profile) return;

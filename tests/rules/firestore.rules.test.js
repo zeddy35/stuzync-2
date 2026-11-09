@@ -1596,3 +1596,96 @@ describe("kısıtlar (restrictions/{e-posta})", () => {
     );
   });
 });
+
+describe("engelleme (blocks)", () => {
+  const block = (by, target) => ({
+    blockerId: by,
+    blockedId: target,
+    university: "adu",
+    createdAt: serverTimestamp(),
+  });
+  const dmMsg = (u) => ({
+    authorId: u.uid,
+    authorName: u.uid,
+    text: "selam",
+    createdAt: serverTimestamp(),
+  });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "conversations/ali_ayse"), {
+        members: ["ali", "ayse"],
+        university: "adu",
+        readAt: {},
+        createdAt: new Date(),
+        lastAt: new Date(),
+      });
+      await setDoc(doc(ctx.firestore(), "posts/pb"), {
+        authorId: "ali",
+        authorName: "ali",
+        university: "adu",
+        text: "merhaba",
+        likedBy: [],
+        commentCount: 0,
+        hidden: false,
+        createdAt: new Date(),
+      });
+    });
+  });
+
+  it("sadece kendi adına engeller, kendini engelleyemez", async () => {
+    await assertSucceeds(setDoc(doc(db(ali), "blocks/ali__ayse"), block("ali", "ayse")));
+    await assertFails(setDoc(doc(db(ayse), "blocks/ali__ege"), block("ali", "ege")));
+    await assertFails(setDoc(doc(db(ali), "blocks/ali__ali"), block("ali", "ali")));
+  });
+
+  it("iki taraf kaydı okur, üçüncü kişi okuyamaz; sadece engelleyen kaldırır", async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "blocks/ali__ayse"), {
+        ...block("ali", "ayse"),
+        createdAt: new Date(),
+      }),
+    );
+    await assertSucceeds(getDoc(doc(db(ayse), "blocks/ali__ayse")));
+    await assertFails(getDoc(doc(db(ege), "blocks/ali__ayse")));
+    await assertFails(deleteDoc(doc(db(ayse), "blocks/ali__ayse")));
+    await assertSucceeds(deleteDoc(doc(db(ali), "blocks/ali__ayse")));
+  });
+
+  it("engel varsa iki yönde de DM, yorum ve takip kapanır", async () => {
+    await assertSucceeds(
+      addDoc(collection(db(ayse), "conversations/ali_ayse/messages"), dmMsg(ayse)),
+    );
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), "blocks/ali__ayse"), {
+        ...block("ali", "ayse"),
+        createdAt: new Date(),
+      }),
+    );
+    // Engellenen yazamaz
+    await assertFails(
+      addDoc(collection(db(ayse), "conversations/ali_ayse/messages"), dmMsg(ayse)),
+    );
+    // Engelleyen de yazamaz
+    await assertFails(
+      addDoc(collection(db(ali), "conversations/ali_ayse/messages"), dmMsg(ali)),
+    );
+    await assertFails(
+      setDoc(doc(db(ayse), "posts/pb/comments/c1"), {
+        authorId: "ayse",
+        authorName: "ayse",
+        text: "selam",
+        hidden: false,
+        createdAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(db(ayse), "follows/ayse__ali"), {
+        followerId: "ayse",
+        targetId: "ali",
+        university: "adu",
+        createdAt: serverTimestamp(),
+      }),
+    );
+  });
+});

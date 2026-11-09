@@ -605,6 +605,16 @@ const tr = {
     errMax: (n: number) => `En fazla ${n} deneyim ekleyebilirsin.`,
     hint: "Kulüp, topluluk, takım ya da staj deneyimlerin profilinde görünür.",
   },
+  blocks: {
+    block: "Engelle",
+    unblock: "Engeli kaldır",
+    confirm: (name: string) =>
+      `${name} engellensin mi? Birbirinize mesaj atamaz, birbirinizin gönderi ve yorumlarını görmezsiniz. Ortak gruplarınız etkilenmez.`,
+    blockedNotice: "Bu kişiyle mesajlaşma kapalı.",
+    settingsTitle: "Engellenenler",
+    settingsEmpty: "Kimseyi engellemedin.",
+    settingsHint: "Engellediğin kişiler sana mesaj atamaz ve paylaşımları akışında görünmez.",
+  },
   dm: {
     title: "Mesajlar",
     privacy: "Birebir mesajları sadece sen ve karşı taraf görebilir.",
@@ -1329,6 +1339,16 @@ const en: Dictionary = {
     errDates: "End date can't be before the start date.",
     errMax: (n: number) => `You can add up to ${n} experiences.`,
     hint: "Club, community, team or internship experience shows on your profile.",
+  },
+  blocks: {
+    block: "Block",
+    unblock: "Unblock",
+    confirm: (name: string) =>
+      `Block ${name}? You won't be able to message each other or see each other's posts and comments. Shared groups are not affected.`,
+    blockedNotice: "Messaging with this person is turned off.",
+    settingsTitle: "Blocked people",
+    settingsEmpty: "You haven't blocked anyone.",
+    settingsHint: "People you block can't message you and their posts won't show in your feed.",
   },
   dm: {
     title: "Messages",

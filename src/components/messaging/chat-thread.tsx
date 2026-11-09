@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-provider";
+import { useBlocks } from "@/lib/blocks";
 import { useI18n } from "@/i18n/provider";
 import { firestore } from "@/lib/firebase/client";
 import { authErrorMessage } from "@/lib/auth-errors";
@@ -68,6 +69,8 @@ export function ChatThread({
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const other = conv && profile ? otherMember(conv, profile.uid) : undefined;
+  const { isHidden } = useBlocks();
+  const blockedChat = isHidden(other);
   const meta = useUserMeta(other);
   const timeFmt = useMemo(
     () =>
@@ -351,6 +354,11 @@ export function ChatThread({
             <div ref={bottomRef} />
           </div>
 
+          {blockedChat ? (
+            <p className="border-t border-line px-3 py-3 text-center text-xs text-muted">
+              {t.blocks.blockedNotice}
+            </p>
+          ) : (
           <form
             onSubmit={onSend}
             className="flex items-end gap-2 border-t border-line px-2.5 py-2"
@@ -374,6 +382,7 @@ export function ChatThread({
               <SendHorizontal className="size-4" aria-hidden />
             </Button>
           </form>
+          )}
         </>
       )}
     </div>

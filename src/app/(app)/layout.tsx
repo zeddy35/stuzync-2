@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/auth-provider";
 import { useMyGroups } from "@/hooks/use-my-groups";
+import { BlockProvider } from "@/lib/blocks";
 import { NotificationsPopover } from "@/components/notifications/notifications-popover";
 import { MessagingDockProvider } from "@/components/messaging/messaging-dock";
 import { FollowProvider } from "@/lib/follows";
@@ -73,6 +74,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <FollowProvider profile={profile}>
+      <BlockProvider profile={profile}>
       <MessagingDockProvider>
         <div className="min-h-dvh">
           <header className="sticky top-0 z-20 border-b border-line bg-surface/90 backdrop-blur">
@@ -245,6 +247,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </nav>
         </div>
       </MessagingDockProvider>
+      </BlockProvider>
     </FollowProvider>
   );
 }

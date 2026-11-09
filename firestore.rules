@@ -73,6 +73,12 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    /** İki kişiden biri diğerini engellediyse true (blocks/{engelleyen__engellenen}). */
+    function blockedBetween(a, b) {
+      return exists(/databases/$(database)/documents/blocks/$(a + '__' + b))
+        || exists(/databases/$(database)/documents/blocks/$(b + '__' + a));
+    }
+
     /**
      * Küfür / hakaret / nefret söylemi filtresi (çekirdek liste).
      * Daha kapsamlı sürümü (leetspeak, harf tekrarı, bölünmüş yazım) istemcide:
@@ -818,6 +824,8 @@ service cloud.firestore {
 
         allow create: if activeStudent()
           && post().university == me().university
+          // Gönderi sahibiyle arada engel varsa yorum yapılamaz.
+          && !blockedBetween(request.auth.uid, post().authorId)
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.authorName == me().displayName
           && request.resource.data.text is string
@@ -908,12 +916,31 @@ service cloud.firestore {
                      == me().university)
             || (exists(/databases/$(database)/documents/users/$(request.resource.data.targetId))
                 && get(/databases/$(database)/documents/users/$(request.resource.data.targetId)).data.university
-                     == me().university))
+                     == me().university
+                && !blockedBetween(request.auth.uid, request.resource.data.targetId)))
         && request.resource.data.createdAt == request.time
         && request.resource.data.keys().hasOnly(['followerId', 'targetId', 'university', 'createdAt']);
 
       allow update: if false;
       allow delete: if signedIn() && resource.data.followerId == request.auth.uid;
+    }
+
+    // ---------- blocks/{blockerId__blockedId} ----------
+    // Engelleme. İki taraf da kaydı okuyabilir (karşılıklı içerik gizleme için).
+    // Kısıtlı (banlı) öğrenci de engelleyebilir: güvenlik aracıdır.
+    match /blocks/{blockId} {
+      allow read: if signedIn()
+        && (resource.data.blockerId == request.auth.uid || resource.data.blockedId == request.auth.uid);
+      allow create: if verifiedStudent()
+        && request.resource.data.blockerId == request.auth.uid
+        && request.resource.data.blockedId is string
+        && request.resource.data.blockedId != request.auth.uid
+        && blockId == request.auth.uid + '__' + request.resource.data.blockedId
+        && request.resource.data.university == me().university
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly(['blockerId', 'blockedId', 'university', 'createdAt']);
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.blockerId == request.auth.uid;
     }
 
     // ---------- conversations/{convId} ----------
@@ -936,6 +963,7 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(other(request.resource.data.members))).data.university
              == me().university
         && request.resource.data.university == me().university
+        && !blockedBetween(request.auth.uid, other(request.resource.data.members))
         && request.resource.data.readAt == {}
         && request.resource.data.createdAt == request.time
         && request.resource.data.lastAt == request.time
@@ -966,6 +994,7 @@ service cloud.firestore {
         allow read: if verifiedStudent() && request.auth.uid in conv().members;
         allow create: if activeStudent()
           && request.auth.uid in conv().members
+          && !blockedBetween(request.auth.uid, other(conv().members))
           && request.resource.data.authorId == request.auth.uid
           && request.resource.data.authorName == me().displayName
           && request.resource.data.text is string
