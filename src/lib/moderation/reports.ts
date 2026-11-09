@@ -96,7 +96,6 @@ export function openReportsQuery(university: string) {
   );
 }
 
-
 export async function isModerator(uid: string): Promise<boolean> {
   try {
     return (await getDoc(doc(firestore(), "moderators", uid))).exists();

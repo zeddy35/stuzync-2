@@ -21,7 +21,9 @@ export const restrictionRef = (email: string) =>
 
 /** Kişinin e-postası: gizli alt belgeden (eski kayıtlarda profil belgesinden). */
 export async function getUserEmail(uid: string): Promise<string | null> {
-  const priv = await getDoc(doc(firestore(), "users", uid, "private", "account"));
+  const priv = await getDoc(
+    doc(firestore(), "users", uid, "private", "account"),
+  );
   const fromPrivate = priv.exists() ? (priv.data().email as string) : null;
   if (fromPrivate) return fromPrivate;
   const user = await getDoc(doc(firestore(), "users", uid));
@@ -53,7 +55,12 @@ type Patch = { banned?: boolean; nameLocked?: boolean; lockedName?: string };
  */
 export async function updateRestriction(
   me: string,
-  target: { uid: string; email: string; university: string; displayName: string },
+  target: {
+    uid: string;
+    email: string;
+    university: string;
+    displayName: string;
+  },
   patch: Patch,
   profileExists = true,
 ) {
@@ -61,7 +68,8 @@ export async function updateRestriction(
   const current = await getRestriction(target.email);
   const banned = patch.banned ?? current?.banned ?? false;
   const nameLocked = patch.nameLocked ?? current?.nameLocked ?? false;
-  const lockedName = patch.lockedName ?? current?.lockedName ?? target.displayName;
+  const lockedName =
+    patch.lockedName ?? current?.lockedName ?? target.displayName;
 
   const batch = writeBatch(db);
   batch.set(restrictionRef(target.email), {

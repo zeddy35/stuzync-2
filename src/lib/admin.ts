@@ -131,15 +131,17 @@ export async function loadActivity(days = 14): Promise<DayActivity[]> {
       ),
     ),
     Promise.all(
-      dayStarts.slice(0, days).map((d, i) =>
-        getCountFromServer(
-          query(
-            events,
-            where("createdAt", ">=", Timestamp.fromDate(d)),
-            where("createdAt", "<", Timestamp.fromDate(dayStarts[i + 1])),
-          ),
-        ).then((c) => c.data().count),
-      ),
+      dayStarts
+        .slice(0, days)
+        .map((d, i) =>
+          getCountFromServer(
+            query(
+              events,
+              where("createdAt", ">=", Timestamp.fromDate(d)),
+              where("createdAt", "<", Timestamp.fromDate(dayStarts[i + 1])),
+            ),
+          ).then((c) => c.data().count),
+        ),
     ),
   ]);
   const key = (d: Date) =>
@@ -148,9 +150,11 @@ export async function loadActivity(days = 14): Promise<DayActivity[]> {
     string,
     { sessions: number; actions: number; people: Set<string> }
   >();
-  dayStarts.slice(0, days).forEach((d, i) =>
-    map.set(key(d), { sessions: 0, actions: totals[i], people: new Set() }),
-  );
+  dayStarts
+    .slice(0, days)
+    .forEach((d, i) =>
+      map.set(key(d), { sessions: 0, actions: totals[i], people: new Set() }),
+    );
   for (const e of snap.docs) {
     const data = e.data() as { uid: string; createdAt?: Timestamp };
     if (!data.createdAt) continue;
@@ -210,9 +214,8 @@ export async function setUserBanned(
   user: UserProfile,
   banned: boolean,
 ) {
-  const { targetFromProfile, updateRestriction } = await import(
-    "@/lib/moderation/restrictions"
-  );
+  const { targetFromProfile, updateRestriction } =
+    await import("@/lib/moderation/restrictions");
   await updateRestriction(adminUid, await targetFromProfile(user), { banned });
 }
 

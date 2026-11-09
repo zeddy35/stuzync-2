@@ -615,7 +615,8 @@ const tr = {
     blockedNotice: "Bu kişiyle mesajlaşma kapalı.",
     settingsTitle: "Engellenenler",
     settingsEmpty: "Kimseyi engellemedin.",
-    settingsHint: "Engellediğin kişiler sana mesaj atamaz ve paylaşımları akışında görünmez.",
+    settingsHint:
+      "Engellediğin kişiler sana mesaj atamaz ve paylaşımları akışında görünmez.",
   },
   dm: {
     title: "Mesajlar",
@@ -1352,7 +1353,8 @@ const en: Dictionary = {
     blockedNotice: "Messaging with this person is turned off.",
     settingsTitle: "Blocked people",
     settingsEmpty: "You haven't blocked anyone.",
-    settingsHint: "People you block can't message you and their posts won't show in your feed.",
+    settingsHint:
+      "People you block can't message you and their posts won't show in your feed.",
   },
   dm: {
     title: "Messages",

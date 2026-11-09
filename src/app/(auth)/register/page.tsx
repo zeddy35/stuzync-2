@@ -78,9 +78,12 @@ export default function RegisterPage() {
         termsAcceptedAt: serverTimestamp(),
         createdAt: serverTimestamp(),
       });
-      batch.set(doc(firestore(), "users", cred.user.uid, "private", "account"), {
-        email: normalizedEmail,
-      });
+      batch.set(
+        doc(firestore(), "users", cred.user.uid, "private", "account"),
+        {
+          email: normalizedEmail,
+        },
+      );
       await batch.commit();
 
       await sendEmailVerification(cred.user, {

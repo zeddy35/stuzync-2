@@ -5,11 +5,7 @@ import { useRouter } from "next/navigation";
 import { onSnapshot } from "firebase/firestore";
 import { Plus, X } from "lucide-react";
 import { useAuth } from "@/contexts/auth-provider";
-import {
-  discoverGroupsQuery,
-  joinGroup,
-  toGroup,
-} from "@/lib/groups";
+import { discoverGroupsQuery, joinGroup, toGroup } from "@/lib/groups";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { useI18n } from "@/i18n/provider";
 import type { Group } from "@/lib/types";
@@ -28,10 +24,15 @@ export default function GroupsPage() {
   const { groups: myGroups, error: myError } = useMyGroups(profile);
   const mine = useMemo(
     () =>
-      myGroups ? [...myGroups].sort((a, b) => a.name.localeCompare(b.name)) : null,
+      myGroups
+        ? [...myGroups].sort((a, b) => a.name.localeCompare(b.name))
+        : null,
     [myGroups],
   );
-  const myIds = useMemo(() => new Set((myGroups ?? []).map((g) => g.id)), [myGroups]);
+  const myIds = useMemo(
+    () => new Set((myGroups ?? []).map((g) => g.id)),
+    [myGroups],
+  );
   const [discover, setDiscover] = useState<Group[] | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -68,7 +68,8 @@ export function BlockProvider({
     const col = collection(firestore(), "blocks");
     const u1 = onSnapshot(
       query(col, where("blockerId", "==", uid)),
-      (s) => setBlocked(new Set(s.docs.map((d) => d.get("blockedId") as string))),
+      (s) =>
+        setBlocked(new Set(s.docs.map((d) => d.get("blockedId") as string))),
       () => {},
     );
     const u2 = onSnapshot(

@@ -23,7 +23,9 @@ function useGroupDocs(ids: string[] | null) {
     const list = key.split(",");
     // Artık izlenmeyenleri çıkar
     setDocs((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([id]) => list.includes(id))),
+      Object.fromEntries(
+        Object.entries(prev).filter(([id]) => list.includes(id)),
+      ),
     );
     const unsubs = list.map((id) =>
       onSnapshot(
@@ -31,7 +33,9 @@ function useGroupDocs(ids: string[] | null) {
         (s) =>
           setDocs((prev) => ({
             ...prev,
-            [id]: s.exists() ? { id: s.id, ...(s.data() as Omit<Group, "id">) } : null,
+            [id]: s.exists()
+              ? { id: s.id, ...(s.data() as Omit<Group, "id">) }
+              : null,
           })),
         () => setDocs((prev) => ({ ...prev, [id]: null })),
       ),

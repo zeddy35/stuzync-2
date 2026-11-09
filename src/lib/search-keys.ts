@@ -1,10 +1,4 @@
-import {
-  collection,
-  getDocs,
-  limit,
-  query,
-  where,
-} from "firebase/firestore";
+import { collection, getDocs, limit, query, where } from "firebase/firestore";
 import { firestore } from "@/lib/firebase/client";
 import type { UserProfile } from "@/lib/types";
 

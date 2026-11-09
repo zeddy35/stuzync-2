@@ -359,29 +359,29 @@ export function ChatThread({
               {t.blocks.blockedNotice}
             </p>
           ) : (
-          <form
-            onSubmit={onSend}
-            className="flex items-end gap-2 border-t border-line px-2.5 py-2"
-          >
-            <textarea
-              rows={1}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={onKeyDown}
-              maxLength={4000}
-              placeholder={d.placeholder}
-              aria-label={d.placeholder}
-              className="max-h-28 min-h-9 flex-1 resize-none rounded-xl border border-line bg-background px-3 py-1.5 text-sm outline-none focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/20"
-            />
-            <Button
-              type="submit"
-              className="size-9 shrink-0 px-0"
-              disabled={!text.trim()}
-              aria-label={d.send}
+            <form
+              onSubmit={onSend}
+              className="flex items-end gap-2 border-t border-line px-2.5 py-2"
             >
-              <SendHorizontal className="size-4" aria-hidden />
-            </Button>
-          </form>
+              <textarea
+                rows={1}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={onKeyDown}
+                maxLength={4000}
+                placeholder={d.placeholder}
+                aria-label={d.placeholder}
+                className="max-h-28 min-h-9 flex-1 resize-none rounded-xl border border-line bg-background px-3 py-1.5 text-sm outline-none focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/20"
+              />
+              <Button
+                type="submit"
+                className="size-9 shrink-0 px-0"
+                disabled={!text.trim()}
+                aria-label={d.send}
+              >
+                <SendHorizontal className="size-4" aria-hidden />
+              </Button>
+            </form>
           )}
         </>
       )}
