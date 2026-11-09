@@ -37,6 +37,17 @@ service firebase.storage {
         + '|application/vnd[.]openxmlformats-officedocument[.].*');
     }
 
+    // Grubun kurucusu ya da (üye olan) yöneticisi mi?
+    function groupAdminOf(groupId) {
+      let g = firestore.get(/databases/(default)/documents/groups/$(groupId)).data;
+      return g.ownerId == request.auth.uid
+        || (request.auth.uid in g.get('adminIds', []) && isMember(groupId));
+    }
+    function groupPhotoOk() {
+      return request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+
     match /groups/{groupId}/{fileId} {
       // Onaylanmış ya da görsel olmayan dosyaları üyeler görür; bekleyen görseli sadece yükleyen görür.
       allow read: if verifiedStudent()
@@ -103,15 +114,6 @@ service firebase.storage {
     // Topluluk / kanal fotoğrafı: group-photos/{groupId}/{dosya} ve
     // group-photos/{groupId}/channels/{channelId}/{dosya}. Kurucu ya da yönetici yükler.
     // Yapay zeka onaylarsa Cloud Functions photoURL'i yazar; doğrudan okuma kapalı.
-    function groupAdminOf(groupId) {
-      let g = firestore.get(/databases/(default)/documents/groups/$(groupId)).data;
-      return g.ownerId == request.auth.uid
-        || (request.auth.uid in g.get('adminIds', []) && isMember(groupId));
-    }
-    function groupPhotoOk() {
-      return request.resource.size < 2 * 1024 * 1024
-        && request.resource.contentType.matches('image/(png|jpeg|webp)');
-    }
     match /group-photos/{groupId}/{fileName} {
       allow read: if false;
       allow create: if verifiedStudent() && notBanned() && groupAdminOf(groupId) && groupPhotoOk();
