@@ -1,5 +1,5 @@
 // Firestore güvenlik kuralları testleri.
-// Çalıştırmak için (Java 11+ gerekir):  cd tests/rules && npm install && npm test
+// Çalıştırmak için (Java 21+ gerekir):  cd tests/rules && npm install && npm test
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import {

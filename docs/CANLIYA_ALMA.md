@@ -13,7 +13,7 @@ Sıra önemli: önce kurallar, sonra site, en son pilot kullanıcılar.
 ## 1. Kuralları ve indeksleri yükle
 
 ```powershell
-cd C:\Users\zerde\Projects\stuzync-v2
+cd C:\Users\zerde\Projects\stuzync-2
 npx firebase-tools login
 npx firebase-tools use --add
 npx firebase-tools deploy --only firestore:rules,firestore:indexes,storage
@@ -37,7 +37,7 @@ Firebase Console > Firestore > `moderators` koleksiyonu > belge kimliği = moder
 3. Yükle:
 
 ```powershell
-cd C:\Users\zerde\Projects\stuzync-v2\functions
+cd C:\Users\zerde\Projects\stuzync-2\functions
 npm install
 cd ..
 npx firebase-tools deploy --only functions
@@ -72,7 +72,7 @@ Firebase Console > Authentication > Settings > **Authorized domains** > Vercel a
 
 ## 5. Yük testi (sonuç raporu için)
 
-Java 11+ kurulu olmalı. Emülatörde çalışır, gerçek projeye dokunmaz:
+Java 21+ kurulu olmalı. Emülatörde çalışır, gerçek projeye dokunmaz:
 
 ```powershell
 npm run test:load
