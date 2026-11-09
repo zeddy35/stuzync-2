@@ -12,6 +12,7 @@
 import { initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore, Timestamp } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
+import { getAuth } from "firebase-admin/auth";
 import { setGlobalOptions, logger } from "firebase-functions/v2";
 import {
   onDocumentCreated,
@@ -524,28 +525,189 @@ export const moderateAvatar = onObjectFinalized(
   },
 );
 
-/** KVKK: hesap silinince profil fotoğrafları ve deneyimler de silinir. */
-export const cleanupUser = onDocumentDeleted("users/{uid}", async (event) => {
-  const uid = event.params.uid;
-  await Promise.all([
-    getStorage()
-      .bucket()
-      .deleteFiles({ prefix: `avatars/${uid}/` })
-      .catch((err) => logger.error("Avatar temizleme hatası", err)),
-    db
-      .recursiveDelete(db.collection(`users/${uid}/experiences`))
-      .catch((err) => logger.error("Deneyim temizleme hatası", err)),
-    // Takipler (takip ettikleri ve takipçileri)
-    Promise.all([
-      db.collection("follows").where("followerId", "==", uid).get(),
-      db.collection("follows").where("targetId", "==", uid).get(),
-    ])
-      .then(([a, b]) =>
-        Promise.all([...a.docs, ...b.docs].map((d) => d.ref.delete())),
-      )
-      .catch((err) => logger.error("Takip temizleme hatası", err)),
-  ]);
-});
+/**
+ * KVKK: hesap silme. Profil belgesi silinince kişinin izleri temizlenir.
+ * - Silinir: profil fotoğrafları, deneyimler, bildirimler, gizli hesap belgesi, akış gönderileri,
+ *   takipler, engeller, beğeni/tepkiler, araştırma olayları, hata kayıtları, Auth hesabı.
+ * - Anonimleştirilir (grubun / konuşmanın ortak geçmişi bozulmasın): grup ve kanal mesajları,
+ *   DM mesajları, yorumlar, duyurular, dosya kayıtları. Yazar "silinmiş kullanıcı" olur.
+ * - Üyelikler: kişi gruplardan çıkar. Kurucusu olduğu grup, varsa bir yöneticiye yoksa en eski
+ *   üyeye devredilir; başka üye yoksa grup silinir.
+ * - restrictions/{e-posta} (ban) bilinçli olarak SİLİNMEZ: aynı e-postayla yeniden kayıtta sürer.
+ */
+const DELETED_UID = "deleted";
+
+export const cleanupUser = onDocumentDeleted(
+  { document: "users/{uid}", timeoutSeconds: 540, memory: "512MiB" },
+  async (event) => {
+    const uid = event.params.uid;
+    const step = (name, p) =>
+      p.catch((err) => logger.error(`Hesap silme (${name}) hatası`, err));
+    const writer = db.bulkWriter();
+    // Tek tek yazım hataları (ör. aynı anda silinmiş belge) tüm işlemi durdurmasın.
+    const ignore = (p) => p.catch(() => {});
+    const anon = (snap, nameField = "authorName", idField = "authorId") =>
+      snap.docs.forEach((d) =>
+        ignore(writer.update(d.ref, { [idField]: DELETED_UID, [nameField]: "" })),
+      );
+
+    await Promise.all([
+      // Dosyalar
+      step(
+        "avatar",
+        getStorage().bucket().deleteFiles({ prefix: `avatars/${uid}/` }),
+      ),
+      // Kişiye ait alt koleksiyonlar
+      step(
+        "alt koleksiyonlar",
+        Promise.all(
+          ["experiences", "notifications", "private"].map((c) =>
+            db.recursiveDelete(db.collection(`users/${uid}/${c}`)),
+          ),
+        ),
+      ),
+      // Akış gönderileri (ekleri ve yorumları cleanupPost / recursiveDelete ile gider)
+      step(
+        "gönderiler",
+        db
+          .collection("posts")
+          .where("authorId", "==", uid)
+          .get()
+          .then((s) => Promise.all(s.docs.map((d) => db.recursiveDelete(d.ref)))),
+      ),
+      // Takip ve engel kayıtları (iki yön)
+      step(
+        "takip ve engeller",
+        Promise.all([
+          db.collection("follows").where("followerId", "==", uid).get(),
+          db.collection("follows").where("targetId", "==", uid).get(),
+          db.collection("blocks").where("blockerId", "==", uid).get(),
+          db.collection("blocks").where("blockedId", "==", uid).get(),
+        ]).then((all) =>
+          all.forEach((s) => s.docs.forEach((d) => ignore(writer.delete(d.ref)))),
+        ),
+      ),
+      // Beğeni ve tepkiler
+      step(
+        "beğeniler",
+        db
+          .collection("posts")
+          .where("likedBy", "array-contains", uid)
+          .get()
+          .then((s) =>
+            s.docs.forEach((d) =>
+              ignore(
+                writer.update(d.ref, {
+                  likedBy: FieldValue.arrayRemove(uid),
+                  [`reactions.${uid}`]: FieldValue.delete(),
+                }),
+              ),
+            ),
+          ),
+      ),
+      // Araştırma olayları ve hata kayıtları (kişiyle ilişkilendirilebilir)
+      step(
+        "araştırma olayları",
+        Promise.all([
+          db.collection("events").where("uid", "==", uid).get(),
+          db.collection("clientErrors").where("uid", "==", uid).get(),
+        ]).then((all) =>
+          all.forEach((s) => s.docs.forEach((d) => ignore(writer.delete(d.ref)))),
+        ),
+      ),
+      // Ortak geçmiş: anonimleştir
+      step(
+        "yorumlar",
+        db.collectionGroup("comments").where("authorId", "==", uid).get().then((s) => anon(s)),
+      ),
+      step(
+        "mesajlar",
+        db.collectionGroup("messages").where("authorId", "==", uid).get().then((s) => anon(s)),
+      ),
+      step(
+        "duyurular",
+        db.collectionGroup("announcements").where("authorId", "==", uid).get().then((s) => anon(s)),
+      ),
+      step(
+        "dosyalar",
+        db
+          .collectionGroup("files")
+          .where("uploaderId", "==", uid)
+          .get()
+          .then((s) => anon(s, "uploaderName", "uploaderId")),
+      ),
+      // Grup üyelikleri
+      step(
+        "üyelikler",
+        db
+          .collectionGroup("members")
+          .where("uid", "==", uid)
+          .get()
+          .then((s) =>
+            Promise.all(s.docs.map((m) => leaveOnDelete(m.ref.parent.parent, uid))),
+          ),
+      ),
+    ]);
+    await step("toplu yazım", writer.close());
+
+    // En son: Auth hesabı (istemci zaten sildiyse "bulunamadı" yok sayılır)
+    await getAuth()
+      .deleteUser(uid)
+      .catch((err) => {
+        if (err?.code !== "auth/user-not-found")
+          logger.error("Auth hesabı silme hatası", err);
+      });
+  },
+);
+
+/** Silinen hesabı gruptan çıkarır; kurucuysa grubu devreder ya da (tek üyeyse) siler. */
+async function leaveOnDelete(gRef, uid) {
+  if (!gRef) return;
+  await db.runTransaction(async (tx) => {
+    const g = await tx.get(gRef);
+    const mRef = gRef.collection("members").doc(uid);
+    if (!g.exists) {
+      tx.delete(mRef);
+      return;
+    }
+    if (g.get("ownerId") !== uid) {
+      tx.delete(mRef);
+      tx.update(gRef, {
+        memberCount: FieldValue.increment(-1),
+        lastMemberId: uid,
+        adminIds: FieldValue.arrayRemove(uid),
+      });
+      return;
+    }
+    // Kurucu: önce üye olan bir yöneticiye, yoksa en eski üyeye devret
+    const admins = (g.get("adminIds") ?? []).filter((a) => a !== uid);
+    let heir = null;
+    for (const a of admins) {
+      if ((await tx.get(gRef.collection("members").doc(a))).exists) {
+        heir = a;
+        break;
+      }
+    }
+    if (!heir) {
+      const oldest = await tx.get(
+        gRef.collection("members").orderBy("joinedAt", "asc").limit(2),
+      );
+      heir = oldest.docs.map((d) => d.id).find((id) => id !== uid) ?? null;
+    }
+    if (!heir) {
+      // Başka üye yok: grup silinir (cleanupGroup alt koleksiyonları temizler)
+      tx.delete(gRef);
+      return;
+    }
+    tx.delete(mRef);
+    tx.update(gRef, {
+      ownerId: heir,
+      memberCount: FieldValue.increment(-1),
+      lastMemberId: uid,
+      adminIds: FieldValue.arrayRemove(uid, heir),
+    });
+  });
+}
 
 /** Kanal silinince içindeki mesajlar da silinir. */
 export const cleanupChannel = onDocumentDeleted(

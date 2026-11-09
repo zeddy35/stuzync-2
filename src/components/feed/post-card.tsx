@@ -541,7 +541,7 @@ function CommentBubble({
               href={`/profile/${c.authorId}`}
               className="truncate text-xs font-semibold hover:text-brand hover:underline"
             >
-              {c.authorName}
+              {c.authorName || t.common.deletedUser}
             </Link>
             <OfficialBadge uid={c.authorId} />
             <p className="text-[11px] text-muted">

@@ -16,6 +16,7 @@ const tr = {
     cancel: "Vazgeç",
     logout: "Çıkış",
     homeAria: "StuZync ana sayfa",
+    deletedUser: "Silinmiş kullanıcı",
     offline:
       "Bağlantı yok. Yaptığın değişiklikler bağlantı gelince gönderilecek.",
     privacy: "KVKK ve Gizlilik",
@@ -756,6 +757,7 @@ const en: Dictionary = {
     cancel: "Cancel",
     logout: "Log out",
     homeAria: "StuZync home",
+    deletedUser: "Deleted user",
     offline: "You're offline. Your changes will be sent when you reconnect.",
     privacy: "Privacy",
     terms: "Terms",
