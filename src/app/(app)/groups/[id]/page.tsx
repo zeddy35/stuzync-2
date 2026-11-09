@@ -33,6 +33,7 @@ import { FollowButton } from "@/components/follow-button";
 import { useFollow, useFollowCounts } from "@/lib/follows";
 import { GroupAvatar } from "@/components/groups/group-avatar";
 import { MembersPanel } from "@/components/groups/members-panel";
+import { GroupModeration } from "@/components/groups/group-moderation";
 import { FilesPanel } from "@/components/groups/files-panel";
 import { AnnouncementsPanel } from "@/components/groups/announcements-panel";
 import { EventsPanel } from "@/components/groups/events-panel";
@@ -209,7 +210,14 @@ export default function GroupPage() {
             <span className="sr-only sm:not-sr-only">{c.leave}</span>
           </Button>
         )}
+        <GroupModeration group={group} onError={setError} />
       </div>
+
+      {group.hidden && (
+        <div className="px-4 pt-3">
+          <Alert tone="info">{t.moderation.panel.hiddenGroup}</Alert>
+        </div>
+      )}
 
       {error && (
         <div className="px-4 pt-3">

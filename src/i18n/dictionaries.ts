@@ -517,6 +517,9 @@ const tr = {
       confirmBan:
         "Bu kullanıcı kısıtlansın mı? Paylaşım yapamaz ama okumaya devam eder.",
       confirmRemove: "İçerik kalıcı olarak silinsin mi?",
+      unhide: "Gizlemeyi kaldır",
+      hiddenGroup:
+        "Bu grup moderasyon nedeniyle gizlendi: keşifte görünmez, yeni üye alamaz.",
     },
     targetTypes: {
       post: "Gönderi",
@@ -1256,6 +1259,9 @@ const en: Dictionary = {
       unban: "Lift restriction",
       confirmBan: "Restrict this user? They can still read but can't post.",
       confirmRemove: "Permanently delete this content?",
+      unhide: "Unhide",
+      hiddenGroup:
+        "This group was hidden by moderation: it won't appear in discover and can't take new members.",
     },
     targetTypes: {
       post: "Post",
