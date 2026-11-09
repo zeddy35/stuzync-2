@@ -633,6 +633,11 @@ describe("moderasyon", () => {
     await assertSucceeds(
       setDoc(doc(db(ali), "posts/k3"), post(ali, "Şikayet dilekçesi hazır")),
     );
+    // Kısaltma hakaretler tek kelime olarak engellenir, kelime içinde geçmesi sorun değil
+    await assertFails(setDoc(doc(db(ali), "posts/k4"), post(ali, "Meşhur oe")));
+    await assertSucceeds(
+      setDoc(doc(db(ali), "posts/k5"), post(ali, "Poem ve Oecd raporu")),
+    );
   });
 
   it("küfürlü ad ile kayıt reddedilir", async () => {

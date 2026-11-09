@@ -86,7 +86,7 @@ service cloud.firestore {
      */
     function clean(t) {
       return !t.lower().matches('(?s).*(^|[^a-zçğıöşü0-9])(orospu|siktir|sikerim|sikeyim|sikik|yarrak|yarak|amına|amcık|amcik|pezevenk|kahpe|gavat|ibne|puşt|pust|şerefsiz|serefsiz|piç|yavşak|yavsak|dalyarak|fuck|bitch|cunt|nigger|nigga|faggot).*')
-        && !t.lower().matches('(?s).*(^|[^a-zçğıöşü0-9])(amk|aq|amq|sik|sikim|sikem|sikiyim|sikicem|sikiş|sikis|oç|shit|fag)([^a-zçğıöşü0-9]|$).*')
+        && !t.lower().matches('(?s).*(^|[^a-zçğıöşü0-9])(amk|aq|amq|sik|sikim|sikem|sikiyim|sikicem|sikiş|sikis|oç|oc|oe|o[.]e|o[.]ç|shit|fag)([^a-zçğıöşü0-9]|$).*')
         && !t.lower().matches('(?s).*(fuck|nigger|faggot|orospu|siktir|pezevenk).*');
     }
 
