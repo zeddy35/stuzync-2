@@ -84,4 +84,5 @@ Ayrıntılar: [docs/VERI_MODELI.md](docs/VERI_MODELI.md), [docs/TUBITAK_TAKIP.md
 | `npm run dev:demo` | Emülatörde örnek verilerle demo (Java gerekir, canlıya dokunmaz) |
 | `npm run test:load` | Emülatörde yük testi (Java gerekir) |
 | `npm run export:events` | Araştırma olaylarını anonim CSV'ye aktarır |
+| `npm run migrate:v2.1` | Eski veriyi v2.1 modeline taşır (bkz. docs/CANLIYA_ALMA.md 0a) |
 | `cd tests/rules; npm test` | Güvenlik kuralı testleri (Java gerekir) |
