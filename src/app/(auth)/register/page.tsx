@@ -10,6 +10,7 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { doc, serverTimestamp, writeBatch } from "firebase/firestore";
+import { nameSearchKeys } from "@/lib/search-keys";
 import { firebaseAuth, firestore } from "@/lib/firebase/client";
 import { LEGAL } from "@/lib/legal";
 import {
@@ -70,6 +71,7 @@ export default function RegisterPage() {
       batch.set(doc(firestore(), "users", cred.user.uid), {
         uid: cred.user.uid,
         displayName: name.trim(),
+        searchKeys: nameSearchKeys(name.trim()),
         university: universityKeyFromEmail(normalizedEmail),
         researchConsent: consent,
         termsVersion: LEGAL.version,

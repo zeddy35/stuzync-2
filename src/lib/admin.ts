@@ -15,7 +15,7 @@ import {
   where,
 } from "firebase/firestore";
 import { firestore } from "@/lib/firebase/client";
-import type { ResearchEventType, UserProfile } from "@/lib/types";
+import type { UserProfile } from "@/lib/types";
 
 /** Yönetici mi? admins/{uid} sadece Firebase Console'dan eklenir. */
 export async function isAdmin(uid: string): Promise<boolean> {
@@ -107,43 +107,60 @@ export interface DayActivity {
 /**
  * Son N günün araştırma olayları (sadece onay verenler). Günlük oturum, etkileşim
  * ve tekil kişi sayısı. İçerik yok, sadece tür ve zaman.
+ * Maliyet: tüm olaylar yerine sadece oturum açılışları okunur; etkileşimler günlük
+ * sayım (count) sorgusuyla bulunur.
  */
 export async function loadActivity(days = 14): Promise<DayActivity[]> {
   const since = new Date();
   since.setHours(0, 0, 0, 0);
   since.setDate(since.getDate() - (days - 1));
-  const snap = await getDocs(
-    query(
-      collection(firestore(), "events"),
-      where("createdAt", ">=", Timestamp.fromDate(since)),
-      orderBy("createdAt", "asc"),
-      limit(10_000),
+  const events = collection(firestore(), "events");
+  const dayStarts = Array.from({ length: days + 1 }, (_, i) => {
+    const d = new Date(since);
+    d.setDate(since.getDate() + i);
+    return d;
+  });
+  const [snap, totals] = await Promise.all([
+    getDocs(
+      query(
+        events,
+        where("type", "==", "session_start"),
+        where("createdAt", ">=", Timestamp.fromDate(since)),
+        orderBy("createdAt", "asc"),
+        limit(5_000),
+      ),
     ),
-  );
+    Promise.all(
+      dayStarts.slice(0, days).map((d, i) =>
+        getCountFromServer(
+          query(
+            events,
+            where("createdAt", ">=", Timestamp.fromDate(d)),
+            where("createdAt", "<", Timestamp.fromDate(dayStarts[i + 1])),
+          ),
+        ).then((c) => c.data().count),
+      ),
+    ),
+  ]);
   const key = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const map = new Map<
     string,
     { sessions: number; actions: number; people: Set<string> }
   >();
-  for (let i = 0; i < days; i++) {
-    const d = new Date(since);
-    d.setDate(since.getDate() + i);
-    map.set(key(d), { sessions: 0, actions: 0, people: new Set() });
-  }
+  dayStarts.slice(0, days).forEach((d, i) =>
+    map.set(key(d), { sessions: 0, actions: totals[i], people: new Set() }),
+  );
   for (const e of snap.docs) {
-    const data = e.data() as {
-      uid: string;
-      type: ResearchEventType;
-      createdAt?: Timestamp;
-    };
+    const data = e.data() as { uid: string; createdAt?: Timestamp };
     if (!data.createdAt) continue;
     const bucket = map.get(key(data.createdAt.toDate()));
     if (!bucket) continue;
     bucket.people.add(data.uid);
-    if (data.type === "session_start") bucket.sessions++;
-    else bucket.actions++;
+    bucket.sessions++;
   }
+  // Toplam olaylardan oturum açılışları çıkınca etkileşim kalır
+  for (const b of map.values()) b.actions = Math.max(0, b.actions - b.sessions);
   return [...map].map(([day, b]) => ({
     day,
     sessions: b.sessions,

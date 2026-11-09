@@ -1689,3 +1689,22 @@ describe("engelleme (blocks)", () => {
     );
   });
 });
+
+describe("arama anahtarları (searchKeys)", () => {
+  it("öğrenci adını ve arama anahtarlarını birlikte günceller", async () => {
+    await assertSucceeds(
+      updateDoc(doc(db(ali), "users/ali"), {
+        displayName: "Ali Veli",
+        searchKeys: ["a", "al", "ali", "v", "ve", "vel", "veli"],
+      }),
+    );
+  });
+
+  it("aşırı uzun anahtar listesi reddedilir", async () => {
+    await assertFails(
+      updateDoc(doc(db(ali), "users/ali"), {
+        searchKeys: Array.from({ length: 200 }, (_, i) => `k${i}`),
+      }),
+    );
+  });
+});

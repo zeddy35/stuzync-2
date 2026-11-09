@@ -21,6 +21,7 @@ import { isEduTrEmail, universityKeyFromEmail } from "@/lib/edu";
 import { isModerator as checkModerator } from "@/lib/moderation/reports";
 import { isAdmin as checkAdmin } from "@/lib/admin";
 import { getRestriction } from "@/lib/moderation/restrictions";
+import { nameSearchKeys } from "@/lib/search-keys";
 import { installErrorReporter } from "@/lib/error-log";
 
 interface AuthState {
@@ -89,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     batch.set(ref, {
       uid: u.uid,
       displayName: fallbackName,
+      searchKeys: nameSearchKeys(fallbackName),
       university,
       researchConsent: false,
       createdAt: serverTimestamp(),

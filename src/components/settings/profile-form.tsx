@@ -8,6 +8,7 @@ import { updateProfile } from "firebase/auth";
 import { deleteField, doc, updateDoc } from "firebase/firestore";
 import { ShieldCheck, UserRound } from "lucide-react";
 import { useAuth } from "@/contexts/auth-provider";
+import { nameSearchKeys } from "@/lib/search-keys";
 import { useI18n } from "@/i18n/provider";
 import { firebaseAuth, firestore } from "@/lib/firebase/client";
 import { authErrorMessage } from "@/lib/auth-errors";
@@ -50,6 +51,7 @@ export function ProfileForm({ profile }: { profile: UserProfile }) {
       const dept = department.trim();
       await updateDoc(doc(firestore(), "users", profile.uid), {
         displayName: cleanName,
+        searchKeys: nameSearchKeys(cleanName),
         department: dept ? dept.slice(0, 120) : deleteField(),
         headline: headline.trim()
           ? headline.trim().slice(0, 100)

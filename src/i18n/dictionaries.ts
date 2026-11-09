@@ -375,6 +375,7 @@ const tr = {
     noGroups: "Etkinlikleri görmek için önce bir gruba katıl.",
   },
   feed: {
+    end: "Hepsi bu kadar.",
     title: "Kampüs akışı",
     hint: "Üniversitendeki öğrencilerin paylaşımları.",
     placeholder: "Ne düşünüyorsun? Ders notu, soru, etkinlik, duyuru...",
@@ -1113,6 +1114,7 @@ const en: Dictionary = {
     noGroups: "Join a group to see events.",
   },
   feed: {
+    end: "You're all caught up.",
     title: "Campus feed",
     hint: "Posts from students at your university.",
     placeholder: "What's on your mind? Notes, questions, events, news...",

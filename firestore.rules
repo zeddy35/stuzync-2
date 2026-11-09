@@ -147,6 +147,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    /** Ad önekleri (arama için). İçerik ad'dan istemcide türetilir; burada sadece boyut sınırı. */
+    function validSearchKeys(d) {
+      return !('searchKeys' in d) || (d.searchKeys is list && d.searchKeys.size() <= 80);
+    }
+
     // ---------- users/{uid} ----------
     // Kayıt anında e-posta henüz doğrulanmamıştır, bu yüzden create için hasEduEmail yeterli.
     match /users/{uid} {
@@ -180,7 +185,8 @@ service cloud.firestore {
                 && request.resource.data.termsAcceptedAt == request.time))
         && request.resource.data.keys().hasOnly(
              ['uid', 'displayName', 'university', 'researchConsent', 'createdAt',
-              'termsVersion', 'termsAcceptedAt']);
+              'termsVersion', 'termsAcceptedAt', 'searchKeys'])
+        && validSearchKeys(request.resource.data);
 
       // Öğrenci: ad, bölüm, sınıf, araştırma onayı. E-posta, üniversite, kayıt tarihi ve
       // "banned" alanı öğrenci tarafından değiştirilemez.
@@ -190,7 +196,9 @@ service cloud.firestore {
           activeStudent()
           && request.auth.uid == uid
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['displayName', 'department', 'classYear', 'researchConsent', 'photoURL', 'headline'])
+               .hasOnly(['displayName', 'department', 'classYear', 'researchConsent', 'photoURL', 'headline',
+                         'searchKeys'])
+          && validSearchKeys(request.resource.data)
           // Kimlik taklidi nedeniyle moderatörün kilitlediği isim öğrenci tarafından değiştirilemez.
           && !((resource.data.get('nameLocked', false) == true || myNameLocked())
                && request.resource.data.displayName != resource.data.displayName)
@@ -218,7 +226,9 @@ service cloud.firestore {
           isModerator()
           && request.auth.uid != uid
           && resource.data.university == me().university
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['banned', 'photoURL', 'displayName', 'nameLocked'])
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['banned', 'photoURL', 'displayName', 'nameLocked', 'searchKeys'])
+          && validSearchKeys(request.resource.data)
           && request.resource.data.get('banned', false) is bool
           && request.resource.data.get('nameLocked', false) is bool
           && request.resource.data.displayName is string
@@ -230,7 +240,9 @@ service cloud.firestore {
 
       // Yönetici: resmi rozet ve kısıtlama (kendisi dışında kısıtlayamaz).
       allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['official', 'banned', 'displayName', 'nameLocked'])
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['official', 'banned', 'displayName', 'nameLocked', 'searchKeys'])
+        && validSearchKeys(request.resource.data)
         && request.resource.data.get('official', false) is bool
         && request.resource.data.get('nameLocked', false) is bool
         && request.resource.data.displayName is string

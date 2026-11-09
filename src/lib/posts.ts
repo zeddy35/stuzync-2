@@ -2,6 +2,8 @@ import {
   arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
+  deleteField,
   doc,
   increment,
   limit,
@@ -12,8 +14,6 @@ import {
   updateDoc,
   where,
   writeBatch,
-  deleteDoc,
-  deleteField,
   type DocumentData,
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
@@ -50,6 +50,9 @@ export function feedQuery(profile: UserProfile, max = 50) {
     limit(max),
   );
 }
+
+/** Akışta bir seferde yüklenen gönderi sayısı (sonsuz kaydırma sayfası) */
+export const FEED_PAGE = 20;
 
 /** Sabitlenmiş gönderiler (hoş geldin postu vb.). pinned alanı sadece konsoldan verilir. */
 export function pinnedQuery(profile: UserProfile) {

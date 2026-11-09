@@ -9,6 +9,7 @@ import {
 } from "firebase/firestore";
 import { firestore } from "@/lib/firebase/client";
 import type { Restriction, UserProfile } from "@/lib/types";
+import { nameSearchKeys } from "@/lib/search-keys";
 
 /**
  * Kısıtlar (ban, isim kilidi) restrictions/{e-posta} belgesinde tutulur.
@@ -77,7 +78,12 @@ export async function updateRestriction(
     batch.update(doc(db, "users", target.uid), {
       ...(patch.banned !== undefined ? { banned } : {}),
       ...(patch.nameLocked !== undefined ? { nameLocked } : {}),
-      ...(patch.lockedName !== undefined ? { displayName: patch.lockedName } : {}),
+      ...(patch.lockedName !== undefined
+        ? {
+            displayName: patch.lockedName,
+            searchKeys: nameSearchKeys(patch.lockedName),
+          }
+        : {}),
     });
   }
   await batch.commit();

@@ -24,6 +24,8 @@ export interface UserProfile {
   /** Son yüklenen fotoğrafın tarama sonucu (Cloud Functions yazar) */
   photoStatus?: "approved" | "rejected" | "error";
   photoFile?: string;
+  /** Ad önekleri (arama ve @etiketleme için), bkz. lib/search-keys.ts */
+  searchKeys?: string[];
   /** Adın altındaki tek satır, ör. "TEKNOFEST Kulübü ADÜ Başkanı" */
   headline?: string;
   /** "StuZync ekibi" rozeti. Sadece Firebase Console'dan verilir. */
